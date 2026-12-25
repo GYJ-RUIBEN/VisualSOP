@@ -26,3 +26,6 @@ __pycache__/
 /Dataset/PreviewV1/
 /Dataset/Sources/TraeWeb/
 /Dataset/PreviewRefine/
+
+/Dataset/UserLabeledV2/
+/Dataset/Sources/UserAnnotation/

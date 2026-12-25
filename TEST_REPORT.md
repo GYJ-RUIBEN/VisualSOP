@@ -37,3 +37,7 @@
 ## 证据位置
 
 `Logs/train-smoke.log` · `Logs/train-pilot.log` · `Logs/evaluate-pilot.log` · `Logs/predict-pilot.log` · `Logs/benchmark-pilot.log` · `Logs/software-tests.log` · `Logs/qt-main-check.log` · `Logs/qt-pointer-check.log` · `Logs/camera-check.log`。
+
+## 本地补充标注 V2 数据检查
+
+113 / 15 / 16 的划分通过图片可解码、五类标准 YOLO 框、一图一标签、原图哈希与组级隔离检查。已有 val 和 test 的图片和标签与上一版逐字节相同。加工阶段没有运行 GPU 训练或模型评估。
