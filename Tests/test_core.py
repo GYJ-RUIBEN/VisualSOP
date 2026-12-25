@@ -234,13 +234,40 @@ class SOPTests(unittest.TestCase):
 class DetectionConfig(unittest.TestCase):
     """守住检测入口的类别覆盖和阈值契约。"""
 
-    def test_preview_covers_all_five_classes(self):
-        release = load_config("Preview")
-        enabled = {name for item in release["detectors"] for name in item["classes"]}
-        self.assertEqual(enabled, set(CLASSES))
-        for item in release["detectors"]:
-            self.assertTrue(0 < item.get("confidence", .25) <= 1)
-            self.assertTrue(0 < item.get("iou", .7) <= 1)
+    def test_one_five_class_model_per_camera_session(self):
+        """每帧只做一次全图检测，蓝框缺失时仍画出接收器和鼠标。"""
+        from Vision.Detector import Detector
+        from Vision.SpatialRelation import gather
+
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        config = load_config("Camera")
+        with patch("Vision.Detector.active_weight"), patch("Vision.Detector.load_yolo26s") as load:
+            net = load.return_value
+            net.names = dict(enumerate(CLASSES))
+            boxes = net.predict.return_value[0].boxes.data[:, :6]
+            boxes.cpu.return_value.tolist.return_value = [
+                [10, 100, 100, 200, .85, 1], [600, 100, 630, 130, .62, 2]
+            ]
+            detector = Detector(config)
+            for timestamp in range(3):
+                found = detector.detect(frame, False, timestamp)
+            load.assert_called_once()
+            self.assertEqual(net.predict.call_count, 3)
+        observation = gather(frame, found, 1., load_config("Station"))
+        self.assertIsNone(observation.blue)
+        self.assertTrue(observation.mouse_visible)
+        self.assertTrue(observation.annotated[200, 10].any())
+        self.assertTrue(observation.annotated[130, 600].any())
+        self.assertFalse(frame.any())
+
+    def test_other_weights_cannot_override_active_model(self):
+        from Vision.Detector import active_weight
+
+        with self.assertRaises(ValueError):
+            active_weight(requested="Weights/yolo26m.pt")
+        with self.assertRaises(ValueError):
+            active_weight({"weight": "Weights/preview_v1.pt"})
+        self.assertNotIn("detectors", load_config("Preview"))
 
     def test_station_threshold_validation(self):
         from UI.Settings import validate_station

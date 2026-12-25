@@ -20,12 +20,14 @@ def evaluate(weights, data, split="test", imgsz=None):
     configure_process()
     import cv2
     import yaml
-    from ultralytics import YOLO
+    from Vision.Detector import active_weight, load_yolo26s
     from DataProcess.Augment import draw_labels
     from DataProcess.Check import dataset_stats, read_image, read_labels
     from Vision.Detector import overlap
 
-    config = load_config("Train")
+    weights = active_weight(requested=weights)
+    data = data or weights.parents[2] / "data.yaml"
+    config = load_config("Camera")
     with data.open(encoding="utf-8") as handle:
         settings = yaml.safe_load(handle)
     root = (data.parent / settings["path"]).resolve()
@@ -38,9 +40,7 @@ def evaluate(weights, data, split="test", imgsz=None):
     resolved = run / "data.yaml"
     resolved.write_text(yaml.safe_dump({**settings, "path": root.as_posix()}, sort_keys=False),
                         encoding="utf-8")
-    model = YOLO(str(weights), task="detect")
-    if tuple(model.names.values()) != CLASSES:
-        raise ValueError("模型权重的类别语义与评估标签不一致")
+    model = load_yolo26s(weights)
     metrics = model.val(data=str(resolved), split=split, imgsz=imgsz, batch=1, workers=0,
                         device=config["device"], project=str(run), name=split, plots=True, verbose=False)
     per_class = dict.fromkeys(CLASSES)
@@ -126,9 +126,9 @@ def evaluate(weights, data, split="test", imgsz=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--weights", required=True)
-    parser.add_argument("--data", required=True)
+    parser.add_argument("--weights", help="可选，必须与 Camera.yaml 中的 best.pt 一致")
+    parser.add_argument("--data", type=Path)
     parser.add_argument("--split", choices=("val", "test"), default="test")
     parser.add_argument("--imgsz", type=int)
     args = parser.parse_args()
-    evaluate(project_path(args.weights), project_path(args.data), args.split, args.imgsz)
+    evaluate(args.weights, project_path(args.data) if args.data else None, args.split, args.imgsz)

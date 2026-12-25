@@ -73,29 +73,12 @@ class Worker:
         try:
             self._publish({"message": "正在加载模型和摄像头"})
             settings = self.camera_config.copy()
-            desired = project_path(settings["weight"])
-            is_primary = desired.is_file()
-            if not is_primary:
-                # 配置权重缺失时只允许回退到五类权重。COCO 八十类模型没有 USB 三类，
-                # 用它顶替会让界面只出笔记本和鼠标，看起来像“什么都检测不出来”。
-                for candidate in ("Weights/preview_v2.pt", "Weights/preview_v1.pt"):
-                    if project_path(candidate).is_file():
-                        settings["weight"] = candidate
-                        break
-                else:
-                    self._publish({"message": f"找不到可用权重：{desired} 不存在，Weights 下也没有五类权重",
-                                   "error": True})
-                    return
-            try:
-                detector = Detector(settings, require_five=True)
-            except ValueError as error:
-                self._publish({"message": f"权重不可用：{error}", "error": True})
-                return
-            qualified = self.station["calibration_confirmed"] and is_primary \
+            detector = Detector(settings)
+            model_path = detector.path
+            qualified = self.station["calibration_confirmed"] \
                 and self.camera_config.get("workflow_enabled", False)
             # 先导权重仅允许观察，不生成质检结论。
-            qualified &= not any(part.startswith(("smoke_", "pilot_")) for part in desired.parts)
-            model_path = project_path(settings["weight"])
+            qualified &= not any(part.startswith(("smoke_", "pilot_")) for part in model_path.parts)
             digest = hashlib.sha256()
             with model_path.open("rb") as handle:
                 for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -104,6 +87,7 @@ class Worker:
             model_id = model_path.name + "@" + hash_value[:12]
             commissioning = self.camera_config.get("commissioning_mode", False)
             qualified = qualified and deployment_approved(model_path, hash_value, commissioning=commissioning)
+            preview_info = f"YOLO26s · 五类阈值 {settings['confidence']:.2f}"
             evidence_root = None
             if commissioning and qualified:
                 evidence_root = ROOT / "InspectionData" / "Commissioning"
@@ -160,8 +144,9 @@ class Worker:
                 if now - counts_time >= 1.0:
                     counts = self.database.stats()
                     counts_time = now
+                status = f"检测到 {len(detections)} 个目标" if detections else "本帧无目标达到阈值"
                 event = {"frame": obs.annotated, "fps": rate, "counts": counts, "model_id": model_id,
-                         "message": "预览模式：需五类评估及现场验收记录、实测标定和启用质检配置"}
+                         "message": f"仅预览 · {status} · {preview_info}"}
                 if machine:
                     event.update(step=machine.step, commissioning=commissioning,
                                  evidence_root=evidence_root, database=self.database, completed=tuple(machine.completed), product=machine.product,

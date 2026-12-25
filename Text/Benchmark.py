@@ -16,7 +16,7 @@ from Project import ROOT, configure_process, load_config, project_path
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--weights", required=True)
+    parser.add_argument("--weights", help="可选，必须与 Camera.yaml 中的 best.pt 一致")
     parser.add_argument("--image", required=True)
     parser.add_argument("--runs", type=int, default=20)
     args = parser.parse_args()
@@ -25,14 +25,15 @@ def main():
     configure_process()
     import numpy as np
     import torch
-    from ultralytics import YOLO
+    from Vision.Detector import active_weight, load_yolo26s
     from DataProcess.Check import read_image
 
     config = load_config("Camera")
     image = read_image(project_path(args.image))
     device = config["device"]
     gpu = device != "cpu" and torch.cuda.is_available()
-    model = YOLO(str(project_path(args.weights)))
+    weight = active_weight(config, args.weights)
+    model = load_yolo26s(weight)
     for _ in range(3):
         model.predict(image, imgsz=config["imgsz"], device=device, verbose=False)
     if gpu:
@@ -46,7 +47,7 @@ def main():
             torch.cuda.synchronize(device)
         times.append(time.perf_counter() - start)
     report = {
-        "weights": args.weights, "image": args.image, "iterations": args.runs, "device": device,
+        "weights": str(weight), "image": args.image, "iterations": args.runs, "device": device,
         "input_shape": list(image.shape), "imgsz": config["imgsz"], "mean_ms": float(np.mean(times) * 1000),
         "p95_ms": float(np.percentile(times, 95) * 1000), "inference_fps": float(1 / np.mean(times)),
         "torch_peak_allocated_mib": torch.cuda.max_memory_allocated(device) / 2**20 if gpu else None,

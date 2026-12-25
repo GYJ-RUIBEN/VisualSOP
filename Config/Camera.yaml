@@ -2,13 +2,13 @@ index: 0
 width: 1920
 height: 1080
 fps: 30
-imgsz: 640
+imgsz: 416
 device: 0
 fp16: false
-confidence: 0.45
+confidence: 0.25
 iou: 0.7
-# 五类权重路径。正式权重验收通过后改为 Weights/best.pt。
-weight: Weights/preview_v1.pt
+# 全部推理和评估共用这一份先导权重，仅供流程验证。
+weight: Results/Train/pilot_20261225_174916_753877/fit/weights/best.pt
 workflow_enabled: false
 commissioning_mode: false
 roi_enabled: false

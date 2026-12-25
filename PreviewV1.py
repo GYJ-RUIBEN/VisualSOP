@@ -10,7 +10,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from Project import CLASSES, ROOT, configure_process, load_config
+from Project import ROOT, configure_process, load_config
 
 configure_process()
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
@@ -21,8 +21,8 @@ from PyQt6.QtWidgets import (
 )
 
 from DataProcess.Check import read_image
-from Vision.Detector import Detection, draw_detections
-from Vision.PreviewDetector import predictions, tiled_predictions
+from Vision.Detector import Detector, draw_detections
+
 
 MANIFEST = "Preview"
 
@@ -32,11 +32,11 @@ class ImageInference(QThread):
     ready = pyqtSignal(object, object, str)
     failed = pyqtSignal(str)
 
-    def __init__(self, detectors):
+    def __init__(self):
         super().__init__()
-        self.detectors = detectors
+        self.config = load_config("Camera")
         self.source = None
-        self.models = {}
+        self.detector = None
 
     def predict(self, source):
         self.source = source
@@ -44,22 +44,14 @@ class ImageInference(QThread):
 
     def run(self):
         try:
-            from ultralytics import YOLO
-
             original = read_image(self.source)
-            found = []
-            for settings in self.detectors:
-                path = ROOT / settings["weights"]
-                if path not in self.models:
-                    self.models[path] = YOLO(str(path), task="detect")
-                infer = tiled_predictions if settings.get("tiled") else predictions
-                # 每个检测器带自己的权重、类别和阈值，避免用一套阈值套用不同模型。
-                found.extend(infer(self.models[path], original, settings["classes"], settings["imgsz"], "cpu",
-                                   settings.get("confidence", .25), settings.get("iou", .7)))
-            annotated = original.copy()
-            detections = [Detection(item["class"], tuple(item["box"]), item["confidence"]) for item in found]
-            draw_detections(annotated, detections)
-            details = [f'{item["class"]} {item["confidence"]:.0%}' for item in found]
+            if self.detector is None:
+                self.detector = Detector(self.config)
+            # 独立图片之间不共享 USB 锚点，单图只做一次全图推理。
+            self.detector.reset()
+            detections = self.detector.detect(original, False, 0.)
+            annotated = draw_detections(original.copy(), detections)
+            details = [f"{item.label} {item.confidence:.0%}" for item in detections]
             self.ready.emit(original, annotated, "  ·  ".join(details) or self.empty_text())
         except Exception as error:
             logging.exception("离线预览推理失败")
@@ -67,10 +59,7 @@ class ImageInference(QThread):
 
     def empty_text(self):
         """没有任何框时说明启用的类别和阈值，避免被误当成程序坏了。"""
-        parts = []
-        for settings in self.detectors:
-            parts.append(f'{"/".join(settings["classes"])} 阈值 {settings.get("confidence", .25):.2f}')
-        return "未检测到目标（" + "；".join(parts) + "）"
+        return f"五类均未达到置信度阈值 {self.config['confidence']:.2f}"
 
 
 class PreviewWindow(QWidget):
@@ -89,10 +78,7 @@ class PreviewWindow(QWidget):
         """)
         self.samples = sorted((ROOT / release["dataset"] / "images" / "test").glob("*.jpg"),
                               key=lambda path: ("running-eee-pc" not in path.name, path.name))
-        detectors = release.get("detectors") or [
-            {"weights": release["weights"], "classes": CLASSES, "imgsz": release["imgsz"]}
-        ]
-        self.worker = ImageInference(detectors)
+        self.worker = ImageInference()
         self.worker.ready.connect(self.show_result)
         self.worker.failed.connect(self.show_error)
         self.worker.finished.connect(self.enable_controls)
@@ -201,14 +187,6 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(filename=ROOT / "Logs" / "preview-v1-app.log", encoding="utf-8", level=logging.INFO)
     release = load_config(MANIFEST)
-    detectors = release.get("detectors") or [{"weights": release["weights"], "classes": release["classes"],
-                                              "imgsz": release["imgsz"]}]
-    unknown = {name for item in detectors for name in item["classes"]} - set(CLASSES)
-    if unknown:
-        raise ValueError(f"预览清单含项目外类别：{sorted(unknown)}")
-    for item in detectors:
-        if not (ROOT / item["weights"]).is_file():
-            raise FileNotFoundError(f"找不到已发布的预览权重 {item['weights']}")
     app = QApplication(["VisualSOP Preview"])
     window = PreviewWindow(release)
     window.show()

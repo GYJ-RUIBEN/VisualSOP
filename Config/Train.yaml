@@ -21,6 +21,3 @@ minimum_free_ram_pilot_mib: 3584
 minimum_free_vram_mib: 4608
 minimum_free_ram_mib: 5120
 minimum_disk_gib: 15
-comparison_models:
-  light: yolo26n.pt
-  baseline: yolo11n.pt

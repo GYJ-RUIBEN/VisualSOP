@@ -10,7 +10,7 @@
 
 ## 初版图片预览
 
-运行 `python -B PreviewV1.py`。可以切换独立测试图片或打开本地图片，查看原图、检测框和置信度。界面读取 `Config/Preview.yaml`：默认用 `Weights/yolo26m.pt` 标笔记本和鼠标，再用五类权重 `Weights/preview_v1.pt` 尝试三类 USB，两者的置信度和 NMS IoU 分别配置。未检出时状态栏写明启用类别和阈值。复核对照与 USB 试验见 [离线检测复核](Docs/PreviewReview.md)。
+运行 `python -B PreviewV1.py`。界面与摄像头共用 `Config/Camera.yaml` 中的 YOLO26s 五类 best.pt、输入尺寸、置信度与 IoU。当前为 8 轮流程验证版。详见 [架构](ARCHITECTURE.md) 和 [第三批数据](Docs/Batch3.md)。
 
 ## 训练、评估、预测
 
@@ -19,20 +19,20 @@
 | 数据检查 | `python -B -m DataProcess.Check` |
 | 增强预览 | `python -B -m DataProcess.Augment --limit 12` |
 | 低负载冒烟 | `python -B -m Train.Train --mode smoke` |
-| 640 先导训练 | `python -B -m Train.Train --mode pilot` |
-| 正式五类训练 | `python -B -m Train.Train --mode full --data Config/Data.yaml` |
-| 留出集评估 | `python -B -m Text.Evaluate --weights <best.pt> --data <本次训练的 data.yaml>` |
-| 单图或文件夹 | `python -B -m Predict.PredictImage --weights <best.pt> --source <图片或目录>` |
-| 视频 | `python -B -m Predict.PredictVideo --weights <best.pt> --source <视频> --frames 100` |
-| 摄像头 | `python -B -m Predict.PredictCamera --weights <best.pt> --source 0 --frames 30` |
-| 单图基准 | `python -B -m Text.Benchmark --weights <best.pt> --image <图片>` |
+| 416 先导训练 | `python -B -m Train.Train --mode pilot` |
+| 正式五类训练 | `python -B -m Train.Train --mode full --data Config/DataBatch3.yaml` |
+| 留出集评估 | `python -B -m Text.Evaluate` |
+| 单图或文件夹 | `python -B -m Predict.PredictImage --source <图片或目录>` |
+| 视频 | `python -B -m Predict.PredictVideo --source <视频> --frames 100` |
+| 摄像头 | `python -B -m Predict.PredictCamera --source 0 --frames 30` |
+| 单图基准 | `python -B -m Text.Benchmark --image <图片>` |
 
-替换尖括号参数，带空格的路径加引号。训练和验证均为 batch=1、workers=0、cache=false。运行中可用 Ctrl+C 停止，或在 Cache 创建空文件 `stop-training.flag` 等待保护检查。下一轮前先核对停止标记。使用实际训练运行目录的 data.yaml 评估。先导权重仅供试验。自采数据及加载旧权重的方法见 [数据采集](Docs/数据采集.md)。
+默认从当前五类 best.pt 增量训练。首次迁移可传 `--model Weights/yolo26s.pt`。新训练结果另存，评估前将 Camera.yaml 的 weight 指向选定运行的 fit/weights/best.pt。替换尖括号参数，带空格的路径加引号。训练和验证均为 batch=1、workers=0、cache=false。运行中可用 Ctrl+C 停止，或在 Cache 创建空文件 `stop-training.flag` 等待保护检查。下一轮前先核对停止标记。使用实际训练运行目录的 data.yaml 评估。先导权重仅供试验。自采数据及加载旧权重的方法见 [数据采集](Docs/数据采集.md)。
 
 ## 工位配置与使用
 
 1. 在被测端运行 `python -B PointerTest.py`。记录显示器的物理分辨率。待机时按 R 重置系统指针，Space 锁定或结束测试，Esc 退出。测试前固定系统增益、关闭提高指针精确度、停用其他指针输入。
-2. 检测端运行 `python -B Main.py`，点击 **启动摄像头**。在 **参数设置** 可修改设备号、分辨率、模型权重、置信度、NMS IoU 及配置文件。工作台只接受五类权重：若配置的权重不存在，会回退到 `Weights/preview_v2.pt` 或 `Weights/preview_v1.pt`；若权重类别不是五类（例如 COCO 八十类），界面会直接说明原因，而不是只画出笔记本和鼠标。当前 `Camera.yaml` 的 `weight` 指向五类预览权重，正式权重验收后改为 `Weights/best.pt`。有画面时核对蓝框和品红标记。
+2. 检测端运行 `python -B Main.py`，点击 **启动摄像头**。在 **参数设置** 可修改设备号、分辨率、模型权重、置信度、NMS IoU 及配置文件。权重统一由 Camera.yaml 的 weight 指定，缺失、结构或五类顺序不匹配时停止加载。有画面时核对蓝框和品红标记。
 3. 实测蓝框内侧宽高并设置 Station.yaml 的 `roi_width_mm` 与 `roi_height_mm`，填写真实屏幕宽高及标记边距。变更后重启摄像头，点击 **重新标定** 并保持空工位。工位测量验收后才设置 `calibration_confirmed: true`。
 4. Inspection.yaml 中独立修改 `travel_mm` 和 `capture_positions_mm`。至少三点，起点 0，末点等于行程。把 `target_dpi` 设为要测试的 800 或 1600，实物的 DPI 通过鼠标按键或厂商工具设置。调整物理尺寸或采集点后重新标定，无需重训。
 5. 正式启用前，使用对应权重的评估与现场报告准备同名 `.qualification.json`。文件记录 SHA-256、五类 test_instances、site_accepted 和验收报告路径。在 Camera.yaml 填写验证的 weight 并设 workflow_enabled 为 true。现场验收前可先设 \`commissioning_mode: true\`，用已完成五类评估的权重试运行。该阶段写入 InspectionData/Commissioning，避免污染正式统计。完成验收后关闭试运行。当前数据只支持预览。

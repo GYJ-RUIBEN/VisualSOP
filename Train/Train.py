@@ -46,7 +46,7 @@ def train(mode, data_file, model_file=None):
         config["minimum_free_ram_mib"] = pilot_minimum
     check_resources(config)
 
-    from ultralytics import YOLO
+    from Vision.Detector import load_yolo26s, active_weight
     from ultralytics.models.yolo.detect import DetectionTrainer
     from DataProcess.Check import dataset_stats, image_shortfalls
     augmentation = load_config("Augmentation")
@@ -80,11 +80,11 @@ def train(mode, data_file, model_file=None):
 
     max_temperature = config.pop('maximum_gpu_temperature_c')
     min_resident_memory = config.pop('minimum_running_ram_mib')
-    weight = project_path(model_file or config.pop("model"))
-    config.pop("model", None)
-    comparison = config.pop("comparison_models")
+    # 从当前五类最佳权重增量训练。显式指定官方初始化文件可从头迁移。
+    initial = project_path(config.pop("model"))
+    weight = project_path(model_file) if model_file else active_weight()
     if not weight.is_file():
-        raise FileNotFoundError(f"缺少本地权重 {weight}，官方模型选项 {comparison}")
+        raise FileNotFoundError(weight)
     for key in ("minimum_free_vram_mib", "minimum_free_ram_mib", "minimum_disk_gib"):
         config.pop(key)
     if config["batch"] != 1 or config["workers"] != 0 or config["cache"]:
@@ -104,7 +104,7 @@ def train(mode, data_file, model_file=None):
                     encoding="utf-8")
     (run / "dataset_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     print(f"RUN_DIR={run}", flush=True)
-    model = YOLO(str(weight), task="detect")
+    model = load_yolo26s(weight, pretrained=weight == initial)
     import psutil
 
     last_check = 0.0
@@ -138,7 +138,7 @@ def train(mode, data_file, model_file=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("smoke", "pilot", "full"), default="smoke")
-    parser.add_argument("--data", type=Path, default=ROOT / "Config" / "Data.yaml")
+    parser.add_argument("--data", type=Path, default=ROOT / "Config" / "DataBatch3.yaml")
     parser.add_argument("--model", help="项目内预训练权重或继续微调用的旧权重")
     args = parser.parse_args()
     train(args.mode, args.data.resolve(), args.model)

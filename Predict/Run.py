@@ -17,7 +17,7 @@ from Project import ROOT, configure_process, load_config, project_path
 
 def run(kind):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--weights", required=True)
+    parser.add_argument("--weights", help="可选，必须与 Camera.yaml 中的 best.pt 一致")
     parser.add_argument("--source", required=kind != "camera", default="0")
     parser.add_argument("--frames", type=int, default=100, help="视频或摄像头最多保存帧数")
     args = parser.parse_args()
@@ -25,18 +25,16 @@ def run(kind):
         parser.error("--frames 取值 1–3000")
     configure_process()
     import cv2
-    from ultralytics import YOLO
+    from Vision.Detector import Detector, active_weight
     from DataProcess.Check import read_image
 
     source = int(args.source) if kind == "camera" else project_path(args.source)
-    weight = project_path(args.weights)
-    if not weight.is_file():
-        raise FileNotFoundError(weight)
     config = load_config("Camera")
+    weight = active_weight(config, args.weights)
     output = ROOT / "Results" / "Predict" / f"{kind}_{datetime.now():%Y%m%d_%H%M%S_%f}"
     (output / "original").mkdir(parents=True)
     (output / "annotated").mkdir()
-    model = YOLO(str(weight), task="detect")
+    model = Detector(config)
     if kind == "image":
         if source.is_dir():
             images = sorted(path for path in source.iterdir() if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"})
@@ -66,7 +64,7 @@ def run(kind):
                     if not ok:
                         break
                 start = time.perf_counter()
-                result = model.predict(image, imgsz=config["imgsz"], device=config["device"], verbose=False)[0]
+                result = model.predict(image)
                 elapsed = (time.perf_counter() - start) * 1000
                 originals = [("original", image)] if kind == "camera" else []
                 for folder, picture in [*originals, ("annotated", result.plot())]:
@@ -74,7 +72,7 @@ def run(kind):
                     if not success:
                         raise OSError("预测图像编码失败")
                     (output / folder / f"{index:05d}.jpg").write_bytes(data.tobytes())
-                log.write(json.dumps({"frame": index, "weight": weight.name, "elapsed_ms": elapsed,
+                log.write(json.dumps({"frame": index, "weight": str(weight), "elapsed_ms": elapsed,
                                       "timings_ms": result.speed, "boxes": json.loads(result.to_json())},
                                      ensure_ascii=False) + "\n")
                 processed += 1
