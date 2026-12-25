@@ -42,7 +42,7 @@ def train(mode, data_file, model_file=None):
     configure_process()
     from ultralytics import YOLO
     from ultralytics.models.yolo.detect import DetectionTrainer
-    from DataProcess.Check import dataset_stats
+    from DataProcess.Check import dataset_stats, image_shortfalls
 
     config = load_config("Train")
     augmentation = load_config("Augmentation")
@@ -62,10 +62,10 @@ def train(mode, data_file, model_file=None):
     print(json.dumps(stats, ensure_ascii=False), flush=True)
     if any(not row["images"] for row in stats.values()):
         raise RuntimeError("训练、验证和独立测试均需有实际样本")
-    missing = {split: [key for key, count in row["instances"].items() if not count] for split, row in stats.items()}
-    if mode == "full" and (any(missing.values()) or not
-            (root / "Sources" / "split.jsonl").is_file()):
-        raise RuntimeError(f"正式训练要求可核查的划分清单及各组五类覆盖，当前缺类 {missing}")
+    if mode == "full":
+        shortfalls = image_shortfalls(stats)
+        if any(shortfalls.values()) or not (root / "Sources" / "split.jsonl").is_file():
+            raise RuntimeError(f"正式训练需要按组划分清单和各类别的独立图数，当前缺口 {shortfalls}")
     augment_geometry = augmentation.pop("enable_geometry")
     if not augment_geometry:
         for key in ("degrees", "translate", "scale", "shear", "perspective"):

@@ -4,3 +4,7 @@ coco_licenses: [4, 5]
 timeout_seconds: 15
 seed: 42
 near_duplicate_hamming: 4
+minimum_images_per_class:
+  train: 80
+  val: 18
+  test: 18
