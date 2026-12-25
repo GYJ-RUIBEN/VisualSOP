@@ -1,4 +1,0 @@
-title: YOLO26s 五类预览
-dataset: Dataset/Batch3
-summary: 笔记本、鼠标、游离接收器、USB 接口和已插接接收器
-limits: 8 轮先导训练仅验证流程，USB 状态需要人工复核。

@@ -1,0 +1,17 @@
+index: 0
+width: 1920
+height: 1080
+fps: 30
+imgsz: 416
+device: 0
+fp16: false
+confidence: 0.25
+iou: 0.7
+# 全部推理和评估共用这一份先导权重，仅供流程验证。
+weight: runs/pilot_20261225_174916_753877/fit/weights/best.pt
+workflow_enabled: false
+commissioning_mode: false
+roi_enabled: false
+roi_interval: 5
+roi_padding_px: 90
+usb_history_seconds: 10.0
