@@ -24,6 +24,22 @@ class Algorithms(unittest.TestCase):
         self.config = load_config("Inspection")
         self.station = load_config("Station")
 
+    def test_dim_screen_markers_and_purple_background(self):
+        """暗屏四角、低饱和指针和无亮度反差的紫色干扰。"""
+        hsv = np.full((720, 1280, 3), (0, 0, 45), dtype=np.uint8)
+        points = [(547, 39), (1166, 125), (1058, 459), (538, 328)]
+        colors = [(141, 88, 96), (144, 147, 135), (145, 76, 111), (130, 80, 92)]
+        for point, color in zip(points, colors):
+            cv2.circle(hsv, point, 3, color, -1)
+        hsv[80:120, 100:140] = (0, 0, 90)
+        cv2.circle(hsv, (120, 100), 4, (146, 100, 91), -1)
+        cv2.circle(hsv, (870, 339), 3, (62, 112, 141), -1)
+        screen = screen_corners(hsv, self.station)
+        np.testing.assert_allclose(screen, points)
+        self.assertEqual(green_position(hsv, screen, self.station), (870., 339.))
+        cv2.circle(hsv, points[0], 5, (0, 0, 45), -1)
+        self.assertIsNone(screen_corners(hsv, self.station))
+
     def test_blue_screen_and_pointer_and_edge(self):
         image = np.zeros((500, 800, 3), np.uint8)
         cv2.rectangle(image, (24, 220), (354, 465), (255, 0, 0), 8)
@@ -140,6 +156,21 @@ class SOPTests(unittest.TestCase):
         self.assertEqual(self.machine.completed, {0})
         self.machine.command("calibrate")
         self.assertEqual(self.machine.step, 0)
+
+    def test_outside_mouse_and_duplicate_laptop(self):
+        from src.detector import Detection
+        from src.vision import outside_station, select_laptop
+
+        mouse = Detection("mouse", (1, 10, 70, 55), .8)
+        self.assertTrue(outside_station(mouse, self.observation.blue, 3))
+        touching = replace(mouse, box=(1, 10, 70, 69))
+        self.assertFalse(outside_station(touching, self.observation.blue, 3))
+        self.feed(6, mouse_visible=True, mouse_outside=True)
+        self.assertEqual(self.machine.step, 1)
+        wide = Detection("laptop", (200, 0, 680, 320), .57)
+        tight = Detection("laptop", (310, 5, 675, 320), .32)
+        self.assertEqual(select_laptop([wide, tight, mouse], self.observation.screen, .6), [tight, mouse])
+        self.assertEqual(select_laptop([wide, tight], None, .6), [wide, tight])
 
     def test_inserted_candidate_requires_nearby_laptop(self):
         from src.detector import Detection

@@ -237,9 +237,9 @@ class StateMachine:
             missing.append("让蓝框四边完整入镜，移开遮挡")
         if obs.screen is None:
             missing.append("运行 pointer_test.py，让四个品红标记入镜")
-        if obs.mouse_visible:
+        if obs.mouse_visible and not obs.mouse_outside:
             missing.append("先移走鼠标")
-        self.message = "请清空蓝框 · " + (" · ".join(missing) or "保持镜头稳定")
+        self.message = " · ".join(missing) or "蓝框和屏幕已定位，请保持空框和镜头稳定"
         valid = not missing
         if valid and self.camera_geometry is not None:
             blue, screen = self.camera_geometry
@@ -425,7 +425,9 @@ class StateMachine:
             cursor = self.screen.to_plane(obs.cursor) if obs.cursor else None
             if self.step == 1:
                 ready = self.signal.update(mouse is not None and obs.station_visible, obs.time)
-                if not obs.mouse_visible and not self._empty(obs):
+                if obs.mouse_outside:
+                    self.message = "鼠标在蓝框外，请完整放入蓝框"
+                elif not obs.mouse_visible and not self._empty(obs):
                     self.message = "蓝框内画面有变化，模型未确认鼠标。请移开手并检查对焦"
                 elif not obs.mouse_visible:
                     self.message = "未检出鼠标，请放入蓝框并移开手"

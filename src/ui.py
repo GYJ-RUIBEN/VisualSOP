@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 from src.database import Database, Evidence
 from src.detector import Detector
 from src.inspection import STEPS, StateMachine, validate_inspection
-from src.vision import Camera, gather, station_candidates
+from src.vision import Camera, gather
 from tools.project import CLASSES, ROOT, load_config, project_path
 
 
@@ -150,10 +150,7 @@ class Worker:
                         break
                     continue
                 detections = detector.detect(frame, machine.step in (2, 3, 8), timestamp)
-                # 预览屏蔽缺乏空间依据的插接框。正式工序仍用原始候选做矛盾和清场检查。
-                if machine.preview:
-                    detections = station_candidates(detections, self.station["usb_anchor_tolerance_px"])
-                obs = gather(frame, detections, timestamp, self.station, captured_at)
+                obs = gather(frame, detections, timestamp, self.station, captured_at, preview=machine.preview)
                 now = time.monotonic()
                 if previous is not None and now > previous:
                     current = 1 / (now - previous)
@@ -170,7 +167,7 @@ class Worker:
                     counts_time = now
                 event = dict(frame=obs.annotated, fps=rate, counts=counts, model_id=model_id,
                              step=machine.step, commissioning=commissioning and qualified,
-                             preview=machine.preview, targets=len(detections),
+                             preview=machine.preview, targets=obs.target_count,
                              evidence_root=evidence_root, database=self.database,
                              completed=tuple(machine.completed), product=machine.product,
                              fit=machine.fit, result=machine.result, message=machine.message,
@@ -204,6 +201,11 @@ def validate_station(camera, station):
             raise ValueError(f"标定参数 {key} 必须是有限正数")
     if min(station["screen_width_px"], station["screen_height_px"]) < 4 * station["marker_inset_px"]:
         raise ValueError("屏幕定位点边距过大")
+    for key in ("marker_neighborhood_fraction", "marker_min_area_fraction", "duplicate_laptop_iou"):
+        if not 0 < station[key] <= 1:
+            raise ValueError(f"{key} 必须大于 0 且不超过 1")
+    if not 0 <= station["marker_min_contrast"] <= 255:
+        raise ValueError("定位点亮度差必须在 0 到 255 之间")
     for color in ("blue", "green", "magenta"):
         lower, upper = station[f"{color}_lower"], station[f"{color}_upper"]
         if len(lower) != 3 or len(upper) != 3 or any(

@@ -16,7 +16,7 @@ from queue import Empty, Full, Queue
 import cv2
 import numpy as np
 
-from src.detector import draw_detections
+from src.detector import draw_detections, overlap
 
 
 # 采集摄像头并保留最新有效帧
@@ -190,7 +190,17 @@ def components(mask, minimum, maximum):
 def screen_corners(hsv, config):
     """使用 PointerTest 的四个品红标记估计屏幕平面。"""
     mask = cv2.inRange(hsv, np.array(config["magenta_lower"]), np.array(config["magenta_upper"]))
-    points = components(mask, 6, max(100, hsv.shape[0] * hsv.shape[1] // 400))
+    height, width = mask.shape
+    minimum = max(6, int(width * height * config["marker_min_area_fraction"]))
+    candidates = components(mask, minimum, max(100, height * width // 400))
+    # 屏幕四角在斜视时亮度差异较大，用各自邻域的亮度中位数作基准。
+    radius = max(6, round(width * config["marker_neighborhood_fraction"]))
+    points = []
+    for cx, cy in candidates:
+        x, y = round(cx), round(cy)
+        patch = hsv[max(0, y-radius):y+radius, max(0, x-radius):x+radius, 2]
+        if float(hsv[y, x, 2]) - np.median(patch) >= config["marker_min_contrast"]:
+            points.append((cx, cy))
     if len(points) != 4:
         return None
     try:
@@ -230,6 +240,33 @@ class Observation:
     station_visible: bool
     ambiguous_receivers: bool = False
     captured_at: str | None = None
+    mouse_outside: bool = False
+    target_count: int = 0
+
+
+def select_laptop(detections, screen, threshold):
+    """同一屏幕被重复框住时，优先取包含四个标记的最紧框。独立电脑仍保留。"""
+    laptops = [item for item in detections if item.label == "laptop"]
+    if screen is None or len(laptops) < 2:
+        return detections
+    enclosing = []
+    for item in laptops:
+        x1, y1, x2, y2 = item.box
+        if all(x1 <= x <= x2 and y1 <= y <= y2 for x, y in screen):
+            enclosing.append(item)
+    if len(enclosing) < 2:
+        return detections
+    best = min(enclosing, key=lambda d: (d.box[2]-d.box[0]) * (d.box[3]-d.box[1]))
+    return [d for d in detections if d is best or d not in enclosing or overlap(best.box, d.box) < threshold]
+
+
+def outside_station(mouse, blue, margin):
+    """只有鼠标框连同安全边距完全离开蓝框才视为框外。"""
+    left, top, right, bottom = mouse.box
+    bounds = np.float32([[left-margin, top-margin], [right+margin, top-margin],
+                         [right+margin, bottom+margin], [left-margin, bottom+margin]])
+    area, _ = cv2.intersectConvexConvex(blue, bounds)
+    return area == 0
 
 
 def station_candidates(detections, tolerance):
@@ -250,16 +287,23 @@ def station_candidates(detections, tolerance):
     return accepted
 
 
-def gather(frame, detections, time, config, captured_at=None):
+def gather(frame, detections, time, config, captured_at=None, *, preview=False):
     """鼠标框投影参考点取下边中点。插接状态仍需结合稳定的接口锚点。"""
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     blue = blue_corners(hsv, config)
     screen = screen_corners(hsv, config)
+    detections = select_laptop(detections, screen, config["duplicate_laptop_iou"])
+    if preview:
+        detections = station_candidates(detections, config["usb_anchor_tolerance_px"])
     cursor = green_position(hsv, screen, config) if screen is not None else None
     targets = {}
     for label in ("laptop", "mouse", "usb_port", "receiver_free", "receiver_inserted"):
         matches = [item for item in detections if item.label == label]
         targets[label] = matches[0] if len(matches) == 1 else None
+    mice = [item for item in detections if item.label == "mouse"]
+    outside = blue is not None and bool(mice) and all(
+        outside_station(item, blue, config["blue_edge_margin_px"]) for item in mice
+    )
     mouse = targets["mouse"]
     box_center = None
     if mouse and blue is not None and mouse_inside(mouse.box, blue, config["blue_edge_margin_px"]):
@@ -289,7 +333,7 @@ def gather(frame, detections, time, config, captured_at=None):
                        port_center, free.center if free else None, inserted.center if inserted else None,
                        inserted.confidence if inserted else None, laptop is not None,
                        any(sum(item.label == state for item in detections) > 1
-                           for state in ("receiver_free", "receiver_inserted")), captured_at)
+                           for state in ("receiver_free", "receiver_inserted")), captured_at, outside, len(detections))
 
 
 def close_to(first, second, tolerance):

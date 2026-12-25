@@ -1,9 +1,14 @@
 blue_lower: [93, 85, 60]
 blue_upper: [135, 255, 255]
-green_lower: [44, 120, 110]
+green_lower: [44, 68, 80]
 green_upper: [85, 255, 255]
-magenta_lower: [140, 90, 90]
-magenta_upper: [175, 255, 255]
+magenta_lower: [127, 48, 60]
+magenta_upper: [155, 255, 255]
+# 屏幕定位点应比周围深色背景亮，过滤衣物、反光和蓝胶带上的色斑。
+marker_min_contrast: 12
+marker_neighborhood_fraction: 0.01
+marker_min_area_fraction: 0.000012
+duplicate_laptop_iou: 0.60
 roi_width_mm: 300.0
 roi_height_mm: 220.0
 # 对应 PointerTest 的有效屏幕物理像素尺寸，现场核对后填写。
