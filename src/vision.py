@@ -232,6 +232,24 @@ class Observation:
     captured_at: str | None = None
 
 
+def station_candidates(detections, tolerance):
+    """预览只显示有唯一电脑位置支持的插接候选，排除远处背景纹理。"""
+    laptops = [item for item in detections if item.label == "laptop"]
+    accepted = []
+    for item in detections:
+        if item.label != "receiver_inserted":
+            accepted.append(item)
+            continue
+        if len(laptops) != 1:
+            continue
+        x, y = item.center
+        left, top, right, bottom = laptops[0].box
+        if not (left - tolerance <= x <= right + tolerance and top - tolerance <= y <= bottom + tolerance):
+            continue
+        accepted.append(item)
+    return accepted
+
+
 def gather(frame, detections, time, config, captured_at=None):
     """鼠标框投影参考点取下边中点。插接状态仍需结合稳定的接口锚点。"""
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)

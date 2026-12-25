@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 from src.database import Database, Evidence
 from src.detector import Detector
 from src.inspection import STEPS, StateMachine, validate_inspection
-from src.vision import Camera, gather
+from src.vision import Camera, gather, station_candidates
 from tools.project import CLASSES, ROOT, load_config, project_path
 
 
@@ -111,15 +111,14 @@ class Worker:
             model_id = model_path.name + "@" + hash_value[:12]
             commissioning = self.camera_config.get("commissioning_mode", False)
             qualified = qualified and deployment_approved(model_path, hash_value, commissioning=commissioning)
-            preview_info = f"YOLO26s · 五类阈值 {settings['confidence']:.2f}"
             evidence_root = None
             if commissioning and qualified:
                 evidence_root = ROOT / "outputs" / "inspection" / "Commissioning"
                 self.database = Database(evidence_root / "inspection.db")
             config_id = hashlib.sha256(json.dumps([settings, self.station, self.inspection], sort_keys=True).encode()
                                         ).hexdigest()[:12]
-            machine = StateMachine(self.inspection, self.station, Evidence(self.database, evidence_root), model_id, config_id) \
-                if qualified else None
+            evidence = Evidence(self.database, evidence_root) if qualified else None
+            machine = StateMachine(self.inspection, self.station, evidence, model_id, config_id)
             camera.start()
             previous = None
             rate = 0.0
@@ -134,50 +133,50 @@ class Worker:
                         break
                     if action == "calibrate":
                         detector.reset()
-                    if machine:
-                        try:
-                            machine.command(action)
-                        except Exception as error:
-                            logging.exception("操作失败")
-                            machine.message = f"操作失败：{error}"
-                            machine.pause = True
+                    try:
+                        machine.command(action)
+                    except Exception as error:
+                        logging.exception("操作失败")
+                        machine.message = f"操作失败：{error}"
+                        machine.pause = True
                 try:
                     timestamp, captured_at, frame = camera.frames.get(timeout=.20)
                 except Empty:
                     if camera.error:
-                        if machine and machine.step == 5 and machine.last:
+                        if machine.step == 5 and machine.last:
                             # 保存最后一张实际帧，记录后续画面丢失的原因。
                             machine._finish("REVIEW", camera.error, machine.last)
                         self._publish({"message": camera.error, "error": True})
                         break
                     continue
-                detections = detector.detect(frame, machine is not None and machine.step in (2, 3, 8), timestamp)
+                detections = detector.detect(frame, machine.step in (2, 3, 8), timestamp)
+                # 预览屏蔽缺乏空间依据的插接框。正式工序仍用原始候选做矛盾和清场检查。
+                if machine.preview:
+                    detections = station_candidates(detections, self.station["usb_anchor_tolerance_px"])
                 obs = gather(frame, detections, timestamp, self.station, captured_at)
                 now = time.monotonic()
                 if previous is not None and now > previous:
                     current = 1 / (now - previous)
                     rate = current if not rate else .9 * rate + .1 * current
                 previous = now
-                if machine:
-                    machine.process(obs)
-                    if len(machine.motion_path) > 1:
-                        path = np.rint(machine.motion_path).astype(np.int32)
-                        cv2.polylines(obs.annotated, [path], False, (120, 215, 230), 2)
+                machine.process(obs)
+                if len(machine.motion_path) > 1:
+                    path = np.rint(machine.motion_path).astype(np.int32)
+                    cv2.polylines(obs.annotated, [path], False, (120, 215, 230), 2)
                 if now - ui_time < .08:
                     continue
                 if now - counts_time >= 1.0:
                     counts = self.database.stats()
                     counts_time = now
-                status = f"检测到 {len(detections)} 个目标" if detections else "本帧无目标达到阈值"
-                event = {"frame": obs.annotated, "fps": rate, "counts": counts, "model_id": model_id,
-                         "message": f"仅预览 · {status} · {preview_info}"}
-                if machine:
-                    event.update(step=machine.step, commissioning=commissioning,
-                                 evidence_root=evidence_root, database=self.database, completed=tuple(machine.completed), product=machine.product,
-                                 fit=machine.fit, result=machine.result, message=machine.message,
-                                 paused=machine.pause, locked=machine.result is not None,
-                                 samples=tuple(machine.sample_rows), has_task=machine.inspection is not None,
-                                 error=machine.storage_error)
+                event = dict(frame=obs.annotated, fps=rate, counts=counts, model_id=model_id,
+                             step=machine.step, commissioning=commissioning and qualified,
+                             preview=machine.preview, targets=len(detections),
+                             evidence_root=evidence_root, database=self.database,
+                             completed=tuple(machine.completed), product=machine.product,
+                             fit=machine.fit, result=machine.result, message=machine.message,
+                             paused=machine.pause, locked=machine.result is not None,
+                             samples=tuple(machine.sample_rows), has_task=machine.inspection is not None,
+                             error=machine.storage_error)
                 self._publish(event)
                 ui_time = now
         except Exception as error:
@@ -471,7 +470,7 @@ class MainWindow(QMainWindow):
         self.notice = QLabel("等待启动")
         self.notice.setProperty("role", "message")
         self.notice.setWordWrap(True)
-        view.addWidget(self.notice)
+        view.insertWidget(1, self.notice)
         split.addWidget(left)
 
         right = QFrame()
@@ -567,8 +566,20 @@ class MainWindow(QMainWindow):
                 for button in self.actions.values():
                     button.setEnabled(False)
                 self.camera_status.setText("摄像头已停止")
+                self.camera_status.setToolTip("")
+                self.video.setText("摄像头已停止，点击启动摄像头重新采集")
+                if self.notice.property("role") != "error":
+                    self.message("检测已停止")
+                for index, label in enumerate(self.steps):
+                    label.setText(f"S{index:02d}   {STEPS[index]}   未运行")
+                    label.setProperty("phase", "waiting")
+                    label.style().unpolish(label)
+                    label.style().polish(label)
+                self.worker = None
             return
         prefix = "试运行 · " if state.get("commissioning") else ""
+        if state.get("preview"):
+            prefix = f"先导预览 · S{state['step']:02d} · "
         self.message(prefix + state["message"], state.get("error", False))
         self.history_db = state.get("database", self.db)
         self.history_root = state.get("evidence_root")
@@ -582,7 +593,7 @@ class MainWindow(QMainWindow):
         preview = QPixmap.fromImage(image).scaled(self.video.size(), Qt.AspectRatioMode.KeepAspectRatio,
                                                    Qt.TransformationMode.FastTransformation)
         self.video.setPixmap(preview)
-        self.camera_status.setText(f"{width} × {height}    {state['fps']:.1f} FPS")
+        self.camera_status.setText(f"{width} × {height}    {state['fps']:.1f} FPS    {state['targets']} 个目标")
         self.camera_status.setToolTip(state["model_id"])
         self.has_task = state.get("has_task", False)
         step, finished = state.get("step"), state.get("completed", ())
@@ -590,7 +601,9 @@ class MainWindow(QMainWindow):
             phase, title = "waiting", "等待"
             if index in finished:
                 phase, title = "done", "完成"
-            if index == step:
+            if state.get("preview") and index >= 2:
+                title = "未启用"
+            if index == step and index not in finished:
                 phase, title = "active", "执行中"
                 if state.get("paused") or state.get("result") == "REVIEW":
                     phase, title = "review", "待复检"
@@ -601,7 +614,7 @@ class MainWindow(QMainWindow):
             widget.style().unpolish(widget)
             widget.style().polish(widget)
         for key, button in self.actions.items():
-            permitted = step is not None
+            permitted = not state.get("preview") or key in ("pause", "resume", "calibrate")
             if key in ("manual_ng", "review"):
                 permitted = permitted and self.has_task and not state.get("locked")
             button.setEnabled(permitted)

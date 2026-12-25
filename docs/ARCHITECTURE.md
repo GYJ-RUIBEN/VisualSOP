@@ -29,3 +29,7 @@ src/detector.py 的 active_weight 和 load_yolo26s 统一校验文件、结构�
 当前选用 runs/pilot_20261225_174916_753877/fit/weights/best.pt，仅限流程验证。正式发布时将验收权重另存为 weights/版本号/best.pt，保留对应 data.yaml 和验收记录，更新唯一配置路径。外部发布路径评估需用 --data 指定该次训练的 data.yaml。正式工序仍需核对哈希、五类覆盖、现场验收、实测标定及启用开关。YOLO26m 仅供 tools/compare_preview.py 历史离线比较。
 
 tools/project.py 设置本进程的 .cache 目录。原结构和迁移前的路径清单备份在 .cache/pre-layout-6764fc9。最初任务书保留历史命名，当前目录及入口以本文件为准。
+
+## 工位预览标定修复
+
+先导预览运行 S00 标定和 S01 摆位检查。先清空蓝框，确保四边完整入镜，运行 pointer_test.py 并拍到四个品红标记。稳定后进入 S01，再放入鼠标并移开手，保持笔记本可见。预览不创建产品，S02 起显示未启用。停止摄像头后清空旧画面。

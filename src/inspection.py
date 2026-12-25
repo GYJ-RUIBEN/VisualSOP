@@ -166,7 +166,9 @@ class StateMachine:
         validate_inspection(config)
         self.c, self.s = config, station
         self.evidence = evidence
-        self.db = evidence.database
+        # 先导模型只做标定和摆位检查，不连接生产记录或恢复历史任务。
+        self.preview = evidence is None
+        self.db = None if self.preview else evidence.database
         self.model_version = model_version
         self.config_version = config_version
         self.product = self.inspection = None
@@ -188,7 +190,7 @@ class StateMachine:
         self.geometry_fault = False
         self.restart_requested = False
         self._enter(0, "请清空蓝框，显示 PointerTest 和四角标记")
-        current = self.db.latest_incomplete()
+        current = None if self.preview else self.db.latest_incomplete()
         if current:
             self.product, self.inspection = current["product_id"], current["id"]
             self.result = current["final_result"]
@@ -230,7 +232,15 @@ class StateMachine:
 
     def _calibrate(self, obs):
         """两组视觉基准都稳定且工位空时记录基准。"""
-        valid = obs.blue is not None and obs.screen is not None and not obs.mouse_visible
+        missing = []
+        if obs.blue is None:
+            missing.append("让蓝框四边完整入镜，移开遮挡")
+        if obs.screen is None:
+            missing.append("运行 pointer_test.py，让四个品红标记入镜")
+        if obs.mouse_visible:
+            missing.append("先移走鼠标")
+        self.message = "请清空蓝框 · " + (" · ".join(missing) or "保持镜头稳定")
+        valid = not missing
         if valid and self.camera_geometry is not None:
             blue, screen = self.camera_geometry
             valid = same_geometry(blue, obs.blue, self.s["marker_drift_px"]) \
@@ -399,6 +409,8 @@ class StateMachine:
                 return
             if not self._evidence_is_still(obs):
                 self.signal.reset()
+                if self.preview:
+                    self.completed.discard(1)
                 if self.step == 5:
                     self._finish("REVIEW", "运动中标定丢失或镜头移动", obs)
                 # 标记短时遮挡可以等待；稳定新位置必须重新标定。
@@ -411,8 +423,26 @@ class StateMachine:
                 return
             mouse = self.table.to_plane(obs.mouse) if obs.mouse else None
             cursor = self.screen.to_plane(obs.cursor) if obs.cursor else None
-            if self.step == 1 and self.signal.update(mouse is not None and obs.station_visible, obs.time):
-                self._start_product(obs)
+            if self.step == 1:
+                ready = self.signal.update(mouse is not None and obs.station_visible, obs.time)
+                if not obs.mouse_visible and not self._empty(obs):
+                    self.message = "蓝框内画面有变化，模型未确认鼠标。请移开手并检查对焦"
+                elif not obs.mouse_visible:
+                    self.message = "未检出鼠标，请放入蓝框并移开手"
+                elif mouse is None:
+                    self.message = "请让单只鼠标完整位于蓝框内，避开边缘"
+                elif not obs.station_visible:
+                    self.message = "鼠标已入框，请让一台笔记本清晰入镜"
+                else:
+                    self.message = "鼠标和电脑已检出，请保持稳定"
+                if self.preview:
+                    if ready:
+                        self.completed.add(1)
+                        self.message = "摆位检查通过 · 先导权重仅预览，后续质检未启用"
+                    else:
+                        self.completed.discard(1)
+                elif ready:
+                    self._start_product(obs)
             elif self.step == 2:
                 eligible = mouse is not None and obs.usb_port is not None and obs.free is not None \
                     and obs.inserted is None and not obs.ambiguous_receivers

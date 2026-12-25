@@ -123,6 +123,34 @@ class SOPTests(unittest.TestCase):
             self.feed(2, mouse=(60. + delta, 135.), mouse_visible=True, free=None, inserted=(328., 130.),
                       cursor=self.cursor(expected_displacement(delta, dpi, 1)))
 
+    def test_preview_calibration_and_placement_without_product(self):
+        self.machine = StateMachine(self.config, self.station, None, "pilot", "test")
+        self.feed(6, blue=None, screen=None)
+        self.assertIn("蓝框四边", self.machine.message)
+        self.assertIn("品红", self.machine.message)
+        self.feed(6, mouse_visible=True)
+        self.assertEqual(self.machine.step, 0)
+        self.feed(6)
+        self.assertEqual(self.machine.step, 1)
+        self.feed(6, mouse=(60., 135.), mouse_visible=True)
+        self.assertEqual(self.machine.completed, {0, 1})
+        self.assertIsNone(self.machine.product)
+        self.assertIsNone(self.machine.inspection)
+        self.feed(1, blue=None)
+        self.assertEqual(self.machine.completed, {0})
+        self.machine.command("calibrate")
+        self.assertEqual(self.machine.step, 0)
+
+    def test_inserted_candidate_requires_nearby_laptop(self):
+        from src.detector import Detection
+        from src.vision import station_candidates
+
+        shirt = Detection("receiver_inserted", (880, 318, 1021, 458), .33)
+        laptop = Detection("laptop", (0, 155, 385, 692), .64)
+        receiver = Detection("receiver_inserted", (380, 400, 398, 420), .56)
+        self.assertEqual(station_candidates([shirt], 32), [])
+        self.assertEqual(station_candidates([shirt, laptop, receiver], 32), [laptop, receiver])
+
     def test_two_products_and_history(self):
         self.prepare()
         self.motion(800)
