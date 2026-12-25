@@ -12,6 +12,6 @@
 
 在 TRAE CN 添加本地 VisualSOP 项目，使用界面选中的 DeepSeek V4.1 Flash 1214 启动独立网页采集。每类按去重后的 train 80 张、val 18 张、test 18 张作为下限。本地 Train.Train 的 full 模式已接入这一检查，试验模式及既有 COCO 划分保留。
 
-首轮 Chromium 应用任务确实执行了网页搜索和 Commons、Openverse 元数据采集。启动指令和原始候选快照保存在 Cache/TraeWeb。TRAE 的临时脚本和中间结果最初由应用写在 Windows 临时目录，已有快照备份到 E 盘。待 TRAE 写入 Dataset/Raw/TraeWeb 与 Dataset/Sources/TraeWeb 后，再审核其下载结果。
+首轮 TRAE 应用任务确实执行了网页搜索和 Commons、Openverse 元数据采集。启动指令和原始候选快照保存在 Cache/TraeWeb。TRAE 的临时脚本和中间结果最初由应用写在 Windows 临时目录，已有快照备份到 E 盘。待 TRAE 写入 Dataset/Raw/TraeWeb 与 Dataset/Sources/TraeWeb 后，再审核其下载结果。
 
-从该任务的 Openverse 候选中，复查 Flickr 原始页面许可并下载三张真实照片。两张已框审，覆盖两个鼠标及一个未插接接收器，第三张待确认配套关系。资料在 Dataset/Sources/trae_openverse_reviewed.jsonl 与 Dataset/Raw/TraeOpenverseReview。尚未并入三个独立集合。
+从该任务的 Openverse 候选中，复查 Flickr 原始页面许可并保存五张实拍。四张已框审，覆盖两个完全插接接收器、一个未插接接收器、三只鼠标及两台笔记本。第五张待确认配套关系。资料在 Dataset/Sources/trae_openverse_reviewed.jsonl 与 Dataset/Raw/TraeOpenverseReview。尚未并入三个独立集合。
