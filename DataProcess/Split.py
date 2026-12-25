@@ -89,8 +89,19 @@ def split_dataset(manifests, output):
     partitions = {"train": [], "val": [], "test": []}
     targets = {"train": 0.70 * len(hashes), "val": 0.15 * len(hashes), "test": 0.15 * len(hashes)}
     sizes = dict.fromkeys(partitions, 0)
-    for index, group in enumerate(group_ids):
-        remaining = len(group_ids) - index
+    unassigned = []
+    for group in group_ids:
+        assigned = {row["split"] for _, _, _, row in groups[group] if row.get("split")}
+        if not assigned:
+            unassigned.append(group)
+            continue
+        if len(assigned) != 1 or not assigned.issubset(partitions):
+            raise ValueError(f"来源组的指定划分冲突: {group} {assigned}")
+        split = assigned.pop()
+        partitions[split].append(group)
+        sizes[split] += len(groups[group])
+    for index, group in enumerate(unassigned):
+        remaining = len(unassigned) - index
         empty = [split for split in partitions if not partitions[split]]
         choices = empty if remaining == len(empty) else partitions
         split = min(choices, key=lambda name: (sizes[name] + len(groups[group])) / targets[name])
@@ -114,7 +125,7 @@ def split_dataset(manifests, output):
                     image_path.write_bytes(buffer.tobytes())
                 label_path = output / "labels" / split / f"{stem}.txt"
                 label_path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
-                rows.append({**row, "split": split, "dataset_file": image_path.relative_to(output).as_posix()})
+                rows.append({**row, "sha256": digest, "split": split, "dataset_file": image_path.relative_to(output).as_posix()})
     sources = output / "Sources"
     sources.mkdir(exist_ok=True)
     (sources / "split.jsonl").write_text(

@@ -15,3 +15,7 @@
 首轮 TRAE 应用任务确实执行了网页搜索和 Commons、Openverse 元数据采集。启动指令和原始候选快照保存在 Cache/TraeWeb。TRAE 的临时脚本和中间结果最初由应用写在 Windows 临时目录，已有快照备份到 E 盘。待 TRAE 写入 Dataset/Raw/TraeWeb 与 Dataset/Sources/TraeWeb 后，再审核其下载结果。
 
 从该任务的 Openverse 候选中，复查 Flickr 原始页面许可并保存五张实拍。四张已框审，覆盖两个完全插接接收器、一个未插接接收器、三只鼠标及两台笔记本。第五张待确认配套关系。资料在 Dataset/Sources/trae_openverse_reviewed.jsonl 与 Dataset/Raw/TraeOpenverseReview。尚未并入三个独立集合。
+
+## 初版离线发布
+
+本轮复核 TRAE 原图、SHA-256、来源及标签，纠正两个接口框并隔离两张需复审的图片。归并已有数据原分组后形成 67 张训练、15 张验证和 16 张独立测试。416 分辨率、batch=1、workers=0、cache=false 的 8 轮 YOLO26s 先导训练完成，验证和独立测试评估完成。验证 mAP50 为 0.208，测试 mAP50 为 0.199，测试中各一张的 USB 口与完全插入接收器未检出。预览权重、报告和入口已落盘，参见 Docs/PreviewV1.md。

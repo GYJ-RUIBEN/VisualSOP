@@ -8,6 +8,10 @@
 2. 工作目录设为项目根。Main.py 与 PointerTest.py 可用 Script 运行配置。训练和预测用 **Module name**，例如 `Train.Train`。
 3. 若在终端未激活解释器，命令里的 `python` 换成 `& 'D:\develop\envs\CVENV\python.exe'`。PyQt 已安装在 `Cache/python`，启动时由项目加载。无需覆盖安装 requirements.txt。
 
+## 初版图片预览
+
+运行 `python -B PreviewV1.py`。可以切换独立测试图片或打开本地图片，查看原图、检测框和置信度。入口使用已核对的 `Weights/preview_v1.pt`，无需连接摄像头。详细结果见 [初版评估](Docs/PreviewV1.md)。
+
 ## 训练、评估、预测
 
 | 任务 | 从项目根运行 |

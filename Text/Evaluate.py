@@ -16,7 +16,7 @@ from pathlib import Path
 from Project import CLASSES, ROOT, configure_process, load_config, project_path
 
 
-def evaluate(weights, data):
+def evaluate(weights, data, split="test", imgsz=None):
     configure_process()
     import cv2
     import yaml
@@ -30,8 +30,9 @@ def evaluate(weights, data):
         settings = yaml.safe_load(handle)
     root = (data.parent / settings["path"]).resolve()
     stats = dataset_stats(root)
-    if not stats["test"]["images"]:
-        raise ValueError("独立 test 划分为空")
+    if split not in {"val", "test"} or not stats[split]["images"]:
+        raise ValueError(f"评估集无效或为空: {split}")
+    imgsz = imgsz or config["imgsz"]
     run = ROOT / "Results" / "Evaluate" / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     run.mkdir(parents=True)
     resolved = run / "data.yaml"
@@ -40,26 +41,27 @@ def evaluate(weights, data):
     model = YOLO(str(weights), task="detect")
     if tuple(model.names.values()) != CLASSES:
         raise ValueError("模型权重的类别语义与评估标签不一致")
-    metrics = model.val(data=str(resolved), split="test", imgsz=config["imgsz"], batch=1, workers=0,
-                        device=config["device"], project=str(run), name="test", plots=True, verbose=False)
+    metrics = model.val(data=str(resolved), split=split, imgsz=imgsz, batch=1, workers=0,
+                        device=config["device"], project=str(run), name=split, plots=True, verbose=False)
     per_class = dict.fromkeys(CLASSES)
     for index, class_id in enumerate(metrics.box.ap_class_index):
         precision, recall, ap50, ap = map(float, metrics.box.class_result(index))
         per_class[CLASSES[class_id]] = {
             "precision": precision, "recall": recall, "f1": 2 * precision * recall / max(precision + recall, 1e-12),
-            "map50": ap50, "map50_95": ap, "test_instances": stats["test"]["instances"][CLASSES[class_id]],
+            "map50": ap50, "map50_95": ap, "instances": stats[split]["instances"][CLASSES[class_id]],
         }
     result = {key: float(value) for key, value in metrics.results_dict.items()}
-    result.update(classes=per_class, speed_ms=metrics.speed,
+    result.update(split=split, imgsz=imgsz, classes=per_class, speed_ms=metrics.speed,
                   macro_f1=sum(row["f1"] for row in per_class.values() if row) /
                   max(1, sum(row is not None for row in per_class.values())),
                   weight=str(weights), dataset=str(root))
     (run / "metrics.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     digest = hashlib.sha256(weights.read_bytes()).hexdigest()
-    (run / "qualification-candidate.json").write_text(json.dumps({
-        "sha256": digest, "test_instances": stats["test"]["instances"], "site_accepted": False,
-        "evaluation": str(run / "metrics.json"), "site_report": ""
-    }, indent=2), encoding="utf-8")
+    if split == "test":
+        (run / "qualification-candidate.json").write_text(json.dumps({
+            "sha256": digest, "test_instances": stats[split]["instances"], "site_accepted": False,
+            "evaluation": str(run / "metrics.json"), "site_report": ""
+        }, indent=2), encoding="utf-8")
     source_results = weights.parent.parent / "results.csv"
     if source_results.is_file():
         import matplotlib
@@ -83,11 +85,11 @@ def evaluate(weights, data):
     case_report = []
     usb_free_as_inserted = 0
     free_observed = 0
-    for path in sorted((root / "images" / "test").glob("*.jpg")):
+    for path in sorted((root / "images" / split).glob("*.jpg")):
         image = read_image(path)
-        labels = read_labels(root / "labels" / "test" / f"{path.stem}.txt")
+        labels = read_labels(root / "labels" / split / f"{path.stem}.txt")
         height, width = image.shape[:2]
-        prediction = model.predict(image, imgsz=config["imgsz"], conf=.25, device=config["device"], verbose=False)[0]
+        prediction = model.predict(image, imgsz=imgsz, conf=.25, device=config["device"], verbose=False)[0]
         candidates = sorted(prediction.boxes.data[:, :6].cpu().tolist(), key=lambda row: row[4], reverse=True)
         truth = [(cls, ((x - w/2) * width, (y - h/2) * height, (x + w/2) * width, (y + h/2) * height))
                  for cls, x, y, w, h in labels]
@@ -126,5 +128,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--weights", required=True)
     parser.add_argument("--data", required=True)
+    parser.add_argument("--split", choices=("val", "test"), default="test")
+    parser.add_argument("--imgsz", type=int)
     args = parser.parse_args()
-    evaluate(project_path(args.weights), project_path(args.data))
+    evaluate(project_path(args.weights), project_path(args.data), args.split, args.imgsz)
