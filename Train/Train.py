@@ -40,14 +40,17 @@ def check_resources(config):
 def train(mode, data_file, model_file=None):
     """冒烟与先导权重保存在各自目录。正式流程要求三组数据覆盖全部五类。"""
     configure_process()
+    config = load_config("Train")
+    pilot_minimum = config.pop("minimum_free_ram_pilot_mib")
+    if mode == "pilot":
+        config["minimum_free_ram_mib"] = pilot_minimum
+    check_resources(config)
+
     from ultralytics import YOLO
     from ultralytics.models.yolo.detect import DetectionTrainer
     from DataProcess.Check import dataset_stats, image_shortfalls
-
-    config = load_config("Train")
     augmentation = load_config("Augmentation")
     yaml_settings = load_config("Data")
-    check_resources(config)
     # Ultralytics 的 Dataset 根目录相对于项目文件的位置解析为绝对路径。
     import yaml
     with data_file.open(encoding="utf-8") as handle:
@@ -89,10 +92,11 @@ def train(mode, data_file, model_file=None):
     smoke_size = config.pop("smoke_imgsz")
     smoke_epochs = config.pop("smoke_epochs")
     pilot_epochs = config.pop("pilot_epochs")
+    pilot_size = config.pop("pilot_imgsz")
     if mode == "smoke":
         config.update(imgsz=smoke_size, epochs=smoke_epochs)
     if mode == "pilot":
-        config.update(epochs=pilot_epochs)
+        config.update(imgsz=pilot_size, epochs=pilot_epochs)
     run = ROOT / "Results" / "Train" / f"{mode}_{datetime.now():%Y%m%d_%H%M%S_%f}"
     run.mkdir(parents=True)
     data = run / "data.yaml"
