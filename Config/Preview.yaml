@@ -1,0 +1,21 @@
+# 离线预览发布清单：只决定界面用哪个权重、哪些类别、什么阈值，不生成质检结论。
+title: 离线检测复核版
+dataset: Dataset/PreviewV1
+summary: YOLO26m 640 检笔记本与鼠标；五类权重尝试接收器与 USB 接口
+limits: USB 三类的现有权重无可靠检出，需用本地标注数据补充训练。此界面不生成工位质检结论。
+detectors:
+  - weights: Weights/yolo26m.pt
+    classes: [laptop, mouse]
+    imgsz: 640
+    confidence: 0.25
+    iou: 0.7
+  - weights: Weights/preview_v1.pt
+    classes: [receiver_free, usb_port, receiver_inserted]
+    imgsz: 640
+    confidence: 0.20
+    iou: 0.7
+comparison:
+  baseline: {tp: 5, fp: 7, fn: 14}
+  reviewed: {tp: 17, fp: 6, fn: 2}
+  threshold: 0.25
+  matching_iou: 0.5

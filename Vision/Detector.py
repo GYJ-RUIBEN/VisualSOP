@@ -45,7 +45,11 @@ class Detector:
         self.names = self.net.names
         self.five_classes = tuple(self.names.values()) == CLASSES
         if require_five and not self.five_classes:
-            raise ValueError("模型类别顺序不符合五类规范")
+            # COCO 等模型不含 receiver_free、usb_port、receiver_inserted，工位无法据此出结论。
+            raise ValueError(
+                f"权重 {path.name} 的类别不是项目五类而是 {len(self.names)} 类，"
+                f"缺少或错位：{tuple(self.names.values())[:5]}"
+            )
         self.config = config
         self.last_usb = None
         self.last_time = float("-inf")
@@ -58,6 +62,7 @@ class Detector:
 
     def _infer(self, image, x=0, y=0):
         result = self.net.predict(image, imgsz=self.config["imgsz"], conf=self.config["confidence"],
+                                  iou=self.config.get("iou", .7),
                                   device=self.config["device"], half=self.config["fp16"], verbose=False)[0]
         detections = []
         for left, top, right, bottom, confidence, cls in result.boxes.data[:, :6].cpu().tolist():

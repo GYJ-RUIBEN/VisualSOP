@@ -25,6 +25,8 @@ def validate_station(camera, station):
             raise ValueError(f"摄像头参数 {key} 必须是正整数")
     if type(camera["index"]) is not int or camera["index"] < 0 or not 0 < camera["confidence"] <= 1:
         raise ValueError("摄像头编号或置信度无效")
+    if "iou" in camera and (type(camera["iou"]) not in (int, float) or not 0 < camera["iou"] <= 1):
+        raise ValueError("NMS IoU 阈值必须在 0 到 1 之间")
     if not isinstance(camera["weight"], str) or not camera["weight"].strip():
         raise ValueError("请输入有效权重路径")
     for key in ("roi_width_mm", "roi_height_mm", "screen_width_px", "screen_height_px", "marker_inset_px"):

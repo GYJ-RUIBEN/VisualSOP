@@ -33,6 +33,10 @@
 | rare_refined_full | 1 / 0 | 0 / 0 | 验证集缺样本 |
 | rare_refined_tiles | 1 / 1 | 0 / 0 | 验证集缺样本 |
 
-验证集仅一张未插接接收器和两张 USB 口实拍，完全插接验证仍缺样本。裁切训练候选在旧测试图中找到 1/2 个未插接接收器，同时产生 4 个该类误框。USB 接口和完全插接各漏掉唯一实例。三类 USB 未启用自动显示。旧权重和真实数据都可供后续继续补采与试验。
+验证集仅一张未插接接收器和两张 USB 口实拍，完全插接验证仍缺样本。裁切训练候选在旧测试图中找到 1/2 个未插接接收器，同时产生 4 个该类误框。USB 接口和完全插接各漏掉唯一实例。旧权重和真实数据都可供后续继续补采与试验。
 
-仍从项目根运行 PreviewV1.py。程序读取 Results/PreviewReview/release.json，用本地 Weights/yolo26m.pt 在 CPU 上推理。摄像头与正式质检开关保持暂停。
+## 检查入口与五类显示
+
+原先入口只启用 laptop 和 mouse 两类，用户实拍的接收器特写 15 张全部空白，容易被当作检测失效。现在界面读取 `Config/Preview.yaml`，同时挂两个检测器：`Weights/yolo26m.pt` 负责笔记本和鼠标，`Weights/preview_v1.pt` 负责三类 USB，各自带置信度和 NMS IoU。工作台 `Main.py` 只接受五类权重，类别不符会直接说明原因。
+
+`Weights/preview_v1.pt` 在用户 30 张实拍上的最高 receiver_free 置信度只有 0.058，receiver_inserted 与 usb_port 从未出现，因此三类 USB 要出可靠结果仍需用 `Dataset/UserLabeledV2` 重新训练。命令与资源要求见 [测试报告](../TEST_REPORT.md)。

@@ -6,7 +6,9 @@ imgsz: 640
 device: 0
 fp16: false
 confidence: 0.45
-weight: Weights/best.pt
+iou: 0.7
+# 五类权重路径。正式权重验收通过后改为 Weights/best.pt。
+weight: Weights/preview_v1.pt
 workflow_enabled: false
 commissioning_mode: false
 roi_enabled: false

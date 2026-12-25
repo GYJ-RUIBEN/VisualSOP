@@ -231,4 +231,25 @@ class SOPTests(unittest.TestCase):
         self.assertEqual(self.database.stats(), {"PASS": 1})
 
 
+class DetectionConfig(unittest.TestCase):
+    """守住检测入口的类别覆盖和阈值契约。"""
+
+    def test_preview_covers_all_five_classes(self):
+        release = load_config("Preview")
+        enabled = {name for item in release["detectors"] for name in item["classes"]}
+        self.assertEqual(enabled, set(CLASSES))
+        for item in release["detectors"]:
+            self.assertTrue(0 < item.get("confidence", .25) <= 1)
+            self.assertTrue(0 < item.get("iou", .7) <= 1)
+
+    def test_station_threshold_validation(self):
+        from UI.Settings import validate_station
+
+        camera, station = load_config("Camera"), load_config("Station")
+        validate_station(camera, station)
+        self.assertTrue(0 < camera["iou"] <= 1)
+        with self.assertRaises(ValueError):
+            validate_station({**camera, "iou": 1.5}, station)
+
+
 configure_process()

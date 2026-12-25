@@ -28,15 +28,36 @@
 
 ## 软件、预测及工位
 
-- 13 个自动化测试通过。测试覆盖蓝框、绿色指针、屏幕和桌面标定、800/1600 理论输入、边缘、丢帧、采点跳过、反向、错序、复检、统计、连续产品、重启、图片归档失败及 PASS 锁定。模拟用例与生产数据库隔离。
+- 15 个自动化测试通过。新增两项检查检测入口的类别覆盖和 NMS IoU 阈值。测试覆盖蓝框、绿色指针、屏幕和桌面标定、800/1600 理论输入、边缘、丢帧、采点跳过、反向、错序、复检、统计、连续产品、重启、图片归档失败及 PASS 锁定。模拟用例与生产数据库隔离。
 - Main.py 和 PointerTest.py 在 PyQt6 下离屏启动退出成功。PointerTest 的 800 × 800 是离屏后端分辨率。真实显示器上的指针与工位响应未核验。
 - 先导模型已预测 4 张独立 Wikimedia 图，原图、标注图、置信度和耗时保存于 `Results/Predict/image_20261225_111510_997660`。
 - 将陌生实拍静态图合并为短 AVI 后，验证了 8 帧的逐帧读写和预测保存。该文件只验证视频管线格式，没有真实运动或插接序列。
 - 摄像头索引 0 经 DirectShow 与 Media Foundation 探测均无法打开。Windows 未枚举到 present 的 Camera 或 Image 设备。真实摄像头验证、工位标定精度、真实鼠标 DPI、现场 FPS、三类 USB 的漏检及误判率仍无结果。
 
+## 检测入口排查（2026-12-25 晚）
+
+用户反馈检测不出任何目标。复现与取证结果如下。
+
+| 检查项 | 实测结果 |
+| --- | --- |
+| 推理线程日志 | `Logs/station.log` 16:06 两次记录 `Weights/yolo26s.pt` 不是可加载 checkpoint（UnpicklingError: invalid load key），线程在建模型阶段即退出 |
+| 权重当前状态 | 三个权重 zip 校验无损坏条目；`yolo26s.pt` 与 `yolo26m.pt` 均为 COCO 八十类，`preview_v1.pt` 为项目五类 |
+| 权重路径 | 16:15 前的 `Weights/yolo26s.pt` 已损坏，现重新下载后可加载。`Config/Camera.yaml` 原指向不存在的 `Weights/best.pt`，静默回退到 COCO 权重 |
+| 类别配置 | 旧预览清单只启用 laptop 和 mouse，三类 USB 在界面上不可能出现 |
+| 用户实拍 30 张 | 旧入口：接收器特写 15 张全部空白。新入口：笔记本和鼠标 10 张有框，三类 USB 最高 receiver_free 0.058，0 张命中 |
+| 阈值影响 | `preview_v1.pt` 在用户实拍上把 conf 降到 0.01 仍只有 0.058 的 receiver_free，低于可用阈值，故不是阈值问题 |
+| 独立测试图 16 张 | 新入口在 `cmdaltdel-logitech-vx-nano` 上给出 receiver_free 0.29 与 0.24，说明五类显示链路已通 |
+
+工作台用假摄像头复跑三种权重配置：配置权重存在时正常出帧；权重缺失时回退五类预览权重并出帧；误配 COCO 权重时给出“权重不可用：类别不是项目五类”的明确提示。
+
+补训受内存限制：`Train.Train --mode smoke --data Config/DataUserLabeledV2.yaml` 已启动并在首个批次后被资源保护终止，`minimum_running_ram_mib` 为 2560 MiB，而本机当前可用物理内存约 2.2–2.4 GiB（PyCharm 占约 2.5 GiB）。关闭占用后可用
+`python -B -m Train.Train --mode pilot --data Config/DataUserLabeledV2.yaml` 继续。
+
+
+
 ## 证据位置
 
-`Logs/train-smoke.log` · `Logs/train-pilot.log` · `Logs/evaluate-pilot.log` · `Logs/predict-pilot.log` · `Logs/benchmark-pilot.log` · `Logs/software-tests.log` · `Logs/qt-main-check.log` · `Logs/qt-pointer-check.log` · `Logs/camera-check.log`。
+`Logs/train-smoke.log` · `Logs/train-pilot.log` · `Logs/evaluate-pilot.log` · `Logs/predict-pilot.log` · `Logs/benchmark-pilot.log` · `Logs/software-tests.log` · `Logs/qt-main-check.log` · `Logs/qt-pointer-check.log` · `Logs/camera-check.log` · `Logs/station.log`。
 
 ## 本地补充标注 V2 数据检查
 

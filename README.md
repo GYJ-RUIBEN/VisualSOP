@@ -10,7 +10,7 @@
 
 ## 初版图片预览
 
-运行 `python -B PreviewV1.py`。可以切换独立测试图片或打开本地图片，查看原图、检测框和置信度。复核版以 `Weights/yolo26m.pt` 标注笔记本和鼠标，无需连接摄像头。对照、误框统计和 USB 试验见 [离线检测复核](Docs/PreviewReview.md)。
+运行 `python -B PreviewV1.py`。可以切换独立测试图片或打开本地图片，查看原图、检测框和置信度。界面读取 `Config/Preview.yaml`：默认用 `Weights/yolo26m.pt` 标笔记本和鼠标，再用五类权重 `Weights/preview_v1.pt` 尝试三类 USB，两者的置信度和 NMS IoU 分别配置。未检出时状态栏写明启用类别和阈值。复核对照与 USB 试验见 [离线检测复核](Docs/PreviewReview.md)。
 
 ## 训练、评估、预测
 
@@ -32,7 +32,7 @@
 ## 工位配置与使用
 
 1. 在被测端运行 `python -B PointerTest.py`。记录显示器的物理分辨率。待机时按 R 重置系统指针，Space 锁定或结束测试，Esc 退出。测试前固定系统增益、关闭提高指针精确度、停用其他指针输入。
-2. 检测端运行 `python -B Main.py`，点击 **启动摄像头**。在 **参数设置** 可修改设备号、分辨率、模型权重、阈值及配置文件。有画面时核对蓝框和品红标记。
+2. 检测端运行 `python -B Main.py`，点击 **启动摄像头**。在 **参数设置** 可修改设备号、分辨率、模型权重、置信度、NMS IoU 及配置文件。工作台只接受五类权重：若配置的权重不存在，会回退到 `Weights/preview_v2.pt` 或 `Weights/preview_v1.pt`；若权重类别不是五类（例如 COCO 八十类），界面会直接说明原因，而不是只画出笔记本和鼠标。当前 `Camera.yaml` 的 `weight` 指向五类预览权重，正式权重验收后改为 `Weights/best.pt`。有画面时核对蓝框和品红标记。
 3. 实测蓝框内侧宽高并设置 Station.yaml 的 `roi_width_mm` 与 `roi_height_mm`，填写真实屏幕宽高及标记边距。变更后重启摄像头，点击 **重新标定** 并保持空工位。工位测量验收后才设置 `calibration_confirmed: true`。
 4. Inspection.yaml 中独立修改 `travel_mm` 和 `capture_positions_mm`。至少三点，起点 0，末点等于行程。把 `target_dpi` 设为要测试的 800 或 1600，实物的 DPI 通过鼠标按键或厂商工具设置。调整物理尺寸或采集点后重新标定，无需重训。
 5. 正式启用前，使用对应权重的评估与现场报告准备同名 `.qualification.json`。文件记录 SHA-256、五类 test_instances、site_accepted 和验收报告路径。在 Camera.yaml 填写验证的 weight 并设 workflow_enabled 为 true。现场验收前可先设 \`commissioning_mode: true\`，用已完成五类评估的权重试运行。该阶段写入 InspectionData/Commissioning，避免污染正式统计。完成验收后关闭试运行。当前数据只支持预览。

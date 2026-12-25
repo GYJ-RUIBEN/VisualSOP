@@ -16,6 +16,14 @@
 
 从该任务的 Openverse 候选中，复查 Flickr 原始页面许可并保存五张实拍。四张已框审，覆盖两个完全插接接收器、一个未插接接收器、三只鼠标及两台笔记本。第五张待确认配套关系。资料在 Dataset/Sources/trae_openverse_reviewed.jsonl 与 Dataset/Raw/TraeOpenverseReview。尚未并入三个独立集合。
 
+## 检测入口修复
+
+用户反馈检测不出任何目标。取证到三层原因：`Weights/yolo26s.pt` 曾损坏导致工作台推理线程 16:06 两次在建模型阶段退出；`Camera.yaml` 指向不存在的 `Weights/best.pt` 后静默回退到 COCO 八十类，只可能出笔记本和鼠标；离线预览清单只启用这两类，三类 USB 在界面上不可能出现。
+
+修改：工作台只接受五类权重，权重缺失时回退 `Weights/preview_v2.pt` 或 `preview_v1.pt`，类别不符直接显示原因；`Config/Camera.yaml` 的权重改为实际存在的五类预览权重并增加 `iou`；`Vision/Detector.py` 与 `Vision/PreviewDetector.py` 支持可配置的置信度和 NMS IoU；离线预览改读 `Config/Preview.yaml`，同时挂笔记本鼠标检测器和三类 USB 检测器，未检出时写明类别与阈值。两项新测试守住五类覆盖与阈值校验。
+
+仍缺：`preview_v1.pt` 在用户 30 张实拍上三类 USB 最高置信度 0.058，0 张命中，需用 `Dataset/UserLabeledV2` 补训。补训被内存保护拦下，当前可用物理内存约 2.2–2.4 GiB，门槛 2560 MiB，需先关闭占用内存的程序。
+
 ## 初版离线发布
 
 本轮复核 TRAE 原图、SHA-256、来源及标签，纠正两个接口框并隔离两张需复审的图片。归并已有数据原分组后形成 67 张训练、15 张验证和 16 张独立测试。416 分辨率、batch=1、workers=0、cache=false 的 8 轮 YOLO26s 先导训练完成，验证和独立测试评估完成。验证 mAP50 为 0.208，测试 mAP50 为 0.199，测试中各一张的 USB 口与完全插入接收器未检出。预览权重、报告和入口已落盘，参见 Docs/PreviewV1.md。

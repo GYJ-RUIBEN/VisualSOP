@@ -76,11 +76,24 @@ class Worker:
             desired = project_path(settings["weight"])
             is_primary = desired.is_file()
             if not is_primary:
-                settings["weight"] = "Weights/yolo26s.pt"
-            detector = Detector(settings, require_five=False)
-            qualified = self.station["calibration_confirmed"] and is_primary and detector.five_classes \
+                # 配置权重缺失时只允许回退到五类权重。COCO 八十类模型没有 USB 三类，
+                # 用它顶替会让界面只出笔记本和鼠标，看起来像“什么都检测不出来”。
+                for candidate in ("Weights/preview_v2.pt", "Weights/preview_v1.pt"):
+                    if project_path(candidate).is_file():
+                        settings["weight"] = candidate
+                        break
+                else:
+                    self._publish({"message": f"找不到可用权重：{desired} 不存在，Weights 下也没有五类权重",
+                                   "error": True})
+                    return
+            try:
+                detector = Detector(settings, require_five=True)
+            except ValueError as error:
+                self._publish({"message": f"权重不可用：{error}", "error": True})
+                return
+            qualified = self.station["calibration_confirmed"] and is_primary \
                 and self.camera_config.get("workflow_enabled", False)
-            # 先导权重和 COCO 权重仅允许观察，不生成质检结论。
+            # 先导权重仅允许观察，不生成质检结论。
             qualified &= not any(part.startswith(("smoke_", "pilot_")) for part in desired.parts)
             model_path = project_path(settings["weight"])
             digest = hashlib.sha256()
