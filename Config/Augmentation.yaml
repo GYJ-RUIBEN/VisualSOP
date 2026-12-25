@@ -1,0 +1,16 @@
+degrees: 8.0
+translate: 0.08
+scale: 0.20
+shear: 2.0
+perspective: 0.0003
+hsv_h: 0.01
+hsv_s: 0.30
+hsv_v: 0.30
+fliplr: 0.0
+flipud: 0.0
+mosaic: 0.0
+mixup: 0.0
+cutmix: 0.0
+copy_paste: 0.0
+# 小目标标签审核完成前，正式训练默认也仅启用光照增强。
+enable_geometry: false

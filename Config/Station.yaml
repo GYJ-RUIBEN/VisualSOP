@@ -1,0 +1,21 @@
+blue_lower: [93, 85, 60]
+blue_upper: [135, 255, 255]
+green_lower: [44, 120, 110]
+green_upper: [85, 255, 255]
+magenta_lower: [140, 90, 90]
+magenta_upper: [175, 255, 255]
+roi_width_mm: 300.0
+roi_height_mm: 220.0
+# 对应 PointerTest 的有效屏幕物理像素尺寸，现场核对后填写。
+screen_width_px: 1920
+screen_height_px: 1080
+marker_inset_px: 24
+calibration_confirmed: false
+marker_drift_px: 9.0
+station_min_fraction: 0.02
+screen_min_fraction: 0.02
+blue_edge_margin_px: 3.0
+usb_anchor_tolerance_px: 32
+pointer_min_area_px: 5
+pointer_max_area_px: 1500
+pointer_max_candidates: 1

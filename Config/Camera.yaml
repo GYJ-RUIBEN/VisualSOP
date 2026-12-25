@@ -1,0 +1,15 @@
+index: 0
+width: 1920
+height: 1080
+fps: 30
+imgsz: 640
+device: 0
+fp16: false
+confidence: 0.45
+weight: Weights/best.pt
+workflow_enabled: false
+commissioning_mode: false
+roi_enabled: false
+roi_interval: 5
+roi_padding_px: 90
+usb_history_seconds: 10.0

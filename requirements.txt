@@ -1,0 +1,11 @@
+# 已核验的 CVENV 版本。把本清单用于比对，禁止整表覆盖现有解释器。
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+ultralytics==8.4.253
+opencv-python==5.1.0.95
+numpy==2.2.6
+PyYAML==6.0.5
+psutil
+matplotlib
+# PyQt6 已隔离安装到项目 Cache/python。
+PyQt6==6.12.2

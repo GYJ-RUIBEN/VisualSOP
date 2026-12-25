@@ -1,0 +1,22 @@
+target_dpi: 800
+dpi_tolerance: 0.15
+pointer_gain: 1.0
+travel_mm: 20.0
+capture_positions_mm: [0.0, 5.0, 10.0, 15.0, 20.0]
+position_stable_seconds: 0.5
+connection_stable_seconds: 0.5
+station_clear_seconds: 1.0
+response_timeout_seconds: 2.0
+motion_timeout_seconds: 20.0
+max_frame_gap_seconds: 0.45
+minimum_stable_frames: 3
+min_motion_mm: 2.0
+min_response_px: 12.0
+reverse_tolerance_mm: 0.8
+lateral_tolerance_mm: 4.0
+minimum_fit_r2: 0.98
+maximum_residual_px: 35.0
+allowed_overshoot_mm: 2.0
+screen_edge_px: 20.0
+planning_max_dpi: 1600
+no_response_retries: 1

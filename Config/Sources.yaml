@@ -1,0 +1,6 @@
+coco_annotations: https://huggingface.co/datasets/merve/coco/resolve/main/annotations/instances_val2017.json
+coco_limit_per_class: 42
+coco_licenses: [4, 5]
+timeout_seconds: 15
+seed: 42
+near_duplicate_hamming: 4
