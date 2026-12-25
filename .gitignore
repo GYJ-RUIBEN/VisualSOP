@@ -25,3 +25,4 @@ __pycache__/
 *.engine
 /Dataset/PreviewV1/
 /Dataset/Sources/TraeWeb/
+/Dataset/PreviewRefine/

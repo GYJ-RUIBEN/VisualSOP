@@ -10,7 +10,7 @@
 
 ## 初版图片预览
 
-运行 `python -B PreviewV1.py`。可以切换独立测试图片或打开本地图片，查看原图、检测框和置信度。入口使用已核对的 `Weights/preview_v1.pt`，无需连接摄像头。详细结果见 [初版评估](Docs/PreviewV1.md)。
+运行 `python -B PreviewV1.py`。可以切换独立测试图片或打开本地图片，查看原图、检测框和置信度。复核版以 `Weights/yolo26m.pt` 标注笔记本和鼠标，无需连接摄像头。对照、误框统计和 USB 试验见 [离线检测复核](Docs/PreviewReview.md)。
 
 ## 训练、评估、预测
 

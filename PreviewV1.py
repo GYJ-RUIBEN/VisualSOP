@@ -14,7 +14,6 @@ from pathlib import Path
 from Project import CLASSES, ROOT, configure_process
 
 configure_process()
-import cv2
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
@@ -23,9 +22,11 @@ from PyQt6.QtWidgets import (
 )
 
 from DataProcess.Check import read_image
+from Vision.Detector import Detection, draw_detections
+from Vision.PreviewDetector import predictions, tiled_predictions
 
-WEIGHT = ROOT / "Weights" / "preview_v1.pt"
-MANIFEST = ROOT / "Results" / "PreviewV1" / "release.json"
+MANIFEST = ROOT / "Results" / "PreviewReview" / "release.json"
+LEGACY_MANIFEST = ROOT / "Results" / "PreviewV1" / "release.json"
 
 
 class ImageInference(QThread):
@@ -33,11 +34,11 @@ class ImageInference(QThread):
     ready = pyqtSignal(object, object, str)
     failed = pyqtSignal(str)
 
-    def __init__(self, resolution):
+    def __init__(self, detectors):
         super().__init__()
-        self.resolution = resolution
+        self.detectors = detectors
         self.source = None
-        self.model = None
+        self.models = {}
 
     def predict(self, source):
         self.source = source
@@ -47,16 +48,19 @@ class ImageInference(QThread):
         try:
             from ultralytics import YOLO
 
-            if self.model is None:
-                self.model = YOLO(str(WEIGHT), task="detect")
-                if tuple(self.model.names.values()) != CLASSES:
-                    raise ValueError("预览权重的类别顺序错误")
             original = read_image(self.source)
-            result = self.model.predict(original, imgsz=self.resolution, conf=.25,
-                                        device="cpu", verbose=False)[0]
-            details = [f"{self.model.names[int(cls)]} {conf:.0%}"
-                       for cls, conf in zip(result.boxes.cls.tolist(), result.boxes.conf.tolist())]
-            self.ready.emit(original, result.plot(), "  ·  ".join(details) or "当前阈值下未检测到目标")
+            found = []
+            for settings in self.detectors:
+                path = ROOT / settings["weights"]
+                if path not in self.models:
+                    self.models[path] = YOLO(str(path), task="detect")
+                infer = tiled_predictions if settings.get("tiled") else predictions
+                found.extend(infer(self.models[path], original, settings["classes"], settings["imgsz"], "cpu"))
+            annotated = original.copy()
+            detections = [Detection(item["class"], tuple(item["box"]), item["confidence"]) for item in found]
+            draw_detections(annotated, detections)
+            details = [f'{item["class"]} {item["confidence"]:.0%}' for item in found]
+            self.ready.emit(original, annotated, "  ·  ".join(details) or "当前阈值下未检测到已启用类别")
         except Exception as error:
             logging.exception("离线预览推理失败")
             self.failed.emit(f"读取或推理失败：{error}")
@@ -65,7 +69,7 @@ class ImageInference(QThread):
 class PreviewWindow(QWidget):
     def __init__(self, release):
         super().__init__()
-        self.setWindowTitle("VisualSOP | 初版离线检测")
+        self.setWindowTitle(f"VisualSOP | {release.get('title', '初版离线检测')}")
         self.resize(1170, 720)
         self.setMinimumSize(740, 460)
         self.setStyleSheet("""
@@ -78,7 +82,10 @@ class PreviewWindow(QWidget):
         """)
         self.samples = sorted((ROOT / release["dataset"] / "images" / "test").glob("*.jpg"),
                               key=lambda path: ("running-eee-pc" not in path.name, path.name))
-        self.worker = ImageInference(release["imgsz"])
+        detectors = release.get("detectors") or [
+            {"weights": release["weights"], "classes": CLASSES, "imgsz": release["imgsz"]}
+        ]
+        self.worker = ImageInference(detectors)
         self.worker.ready.connect(self.show_result)
         self.worker.failed.connect(self.show_error)
         self.worker.finished.connect(self.enable_controls)
@@ -86,15 +93,20 @@ class PreviewWindow(QWidget):
 
         main = QVBoxLayout(self)
         main.setContentsMargins(22, 17, 22, 17)
-        title = QLabel("VisualSOP  初版离线检测")
+        title = QLabel(f"VisualSOP  {release.get('title', '初版离线检测')}")
         title.setProperty("role", "title")
         main.addWidget(title)
-        metrics = release["metrics"]
-        subtitle = QLabel(
-            f"独立测试 {metrics['test']['images']} 张 · mAP50 {metrics['test']['map50']:.3f}"
-            f"    |    置信度阈值 0.25    |    本地图片检测预览"
-        )
+        summary = release.get("summary")
+        if summary is None:
+            metrics = release["metrics"]["test"]
+            summary = f"独立测试 {metrics['images']} 张 · mAP50 {metrics['map50']:.3f}"
+        subtitle = QLabel(summary)
+        subtitle.setWordWrap(True)
         main.addWidget(subtitle)
+        if release.get("limits"):
+            limitation = QLabel(release["limits"])
+            limitation.setWordWrap(True)
+            main.addWidget(limitation)
         actions = QHBoxLayout()
         self.selection = QComboBox()
         for sample in self.samples:
@@ -181,9 +193,12 @@ def main():
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(filename=ROOT / "Logs" / "preview-v1-app.log", encoding="utf-8", level=logging.INFO)
-    release = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    if not WEIGHT.is_file():
-        raise FileNotFoundError(f"找不到已发布的预览模型 {WEIGHT}")
+    current = MANIFEST if MANIFEST.is_file() else LEGACY_MANIFEST
+    release = json.loads(current.read_text(encoding="utf-8"))
+    weights = [item["weights"] for item in release["detectors"]] if "detectors" in release else [release["weights"]]
+    for path in weights:
+        if not (ROOT / path).is_file():
+            raise FileNotFoundError(f"找不到已发布的预览权重 {path}")
     app = QApplication(["VisualSOP Preview"])
     window = PreviewWindow(release)
     window.show()
