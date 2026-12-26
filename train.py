@@ -37,10 +37,15 @@ def check_resources(config):
     torch.set_num_threads(2)
 
 
-def train(mode, data_file, model_file=None):
+def train(mode, data_file, model_file=None, batch=None):
     """冒烟与先导权重保存在各自目录。正式流程要求三组数据覆盖全部五类。"""
     configure_process()
     config = load_config("Train")
+    # 仅显式选择专项微调时应用独立的训练参数，保留通用保护阈值。
+    if mode == "focus":
+        config.update(load_config("Focus"))
+    if batch is not None:
+        config["batch"] = batch
     pilot_minimum = config.pop("minimum_free_ram_pilot_mib")
     if mode == "pilot":
         config["minimum_free_ram_mib"] = pilot_minimum
@@ -65,7 +70,7 @@ def train(mode, data_file, model_file=None):
     print(json.dumps(stats, ensure_ascii=False), flush=True)
     if any(not row["images"] for row in stats.values()):
         raise RuntimeError("训练、验证和独立测试均需有实际样本")
-    if mode == "full":
+    if mode in ("full", "focus"):
         shortfalls = image_shortfalls(stats)
         if any(shortfalls.values()) or not (root / "Sources" / "split.jsonl").is_file():
             raise RuntimeError(f"正式训练需要按组划分清单和各类别的独立图数，当前缺口 {shortfalls}")
@@ -75,10 +80,11 @@ def train(mode, data_file, model_file=None):
             augmentation[key] = 0.0
     class SmallBatchTrainer(DetectionTrainer):
         def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode='train'):
-            # Ultralytics 常规验证会增大批量，此处训练和验证均锁定为一张。
-            return super().get_dataloader(dataset_path, batch_size=1, rank=rank, mode=mode)
+            # Ultralytics 常规验证会增大批量，此处验证不超过训练批量。
+            return super().get_dataloader(dataset_path, batch_size=min(batch_size, config["batch"]), rank=rank, mode=mode)
 
     max_temperature = config.pop('maximum_gpu_temperature_c')
+    min_free_gpu = config.pop('minimum_running_vram_mib')
     min_resident_memory = config.pop('minimum_running_ram_mib')
     # 从当前五类最佳权重增量训练。显式指定官方初始化文件可从头迁移。
     initial = project_path(config.pop("model"))
@@ -87,8 +93,8 @@ def train(mode, data_file, model_file=None):
         raise FileNotFoundError(weight)
     for key in ("minimum_free_vram_mib", "minimum_free_ram_mib", "minimum_disk_gib"):
         config.pop(key)
-    if config["batch"] != 1 or config["workers"] != 0 or config["cache"]:
-        raise ValueError("当前电脑按 batch=1、workers=0、cache=false 运行")
+    if config["batch"] not in (1, 2, 4, 8) or config["workers"] != 0 or config["cache"]:
+        raise ValueError("当前电脑按 batch=1/2/4/8、workers=0、cache=false 运行")
     smoke_size = config.pop("smoke_imgsz")
     smoke_epochs = config.pop("smoke_epochs")
     pilot_epochs = config.pop("pilot_epochs")
@@ -122,7 +128,7 @@ def train(mode, data_file, model_file=None):
         ram = psutil.virtual_memory().available // 2**20
         print(f"资源 GPU {temperature.strip()} C / 已用 {reserved.strip()} MiB / 空闲 {free.strip()} MiB"
               f" / 可用内存 {ram} MiB", flush=True)
-        if int(temperature) >= max_temperature or ram < min_resident_memory:
+        if int(free) < min_free_gpu or int(temperature) >= max_temperature or ram < min_resident_memory:
             raise RuntimeError("资源保护触发，训练已终止")
         if (ROOT / ".cache" / "stop-training.flag").exists():
             raise RuntimeError("已收到停止训练请求")
@@ -137,8 +143,9 @@ def train(mode, data_file, model_file=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("smoke", "pilot", "full"), default="smoke")
+    parser.add_argument("--mode", choices=("smoke", "pilot", "full", "focus"), default="smoke")
     parser.add_argument("--data", type=Path, default=ROOT / "configs" / "DataBatch3.yaml")
     parser.add_argument("--model", help="项目内预训练权重或继续微调用的旧权重")
+    parser.add_argument("--batch", type=int, choices=(1, 2, 4, 8))
     args = parser.parse_args()
-    train(args.mode, args.data.resolve(), args.model)
+    train(args.mode, args.data.resolve(), args.model, args.batch)

@@ -1,0 +1,11 @@
+path: ../data/processed/Focus26
+train: images/train
+val: images/val
+test: images/test
+nc: 5
+names:
+  0: laptop
+  1: mouse
+  2: receiver_free
+  3: usb_port
+  4: receiver_inserted

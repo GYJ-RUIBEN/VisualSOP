@@ -74,3 +74,8 @@
   - full5（五类）val（训练最终表）：overall P 0.649 / R 0.650 / mAP50 0.616 / mAP50-95 0.468；laptop 0.529、mouse 0.924、receiver_free 0.722、usb_port 0.405、receiver_inserted 0.499。
 - 已知问题：usb_port 与 receiver_inserted 跨场景泛化弱；receiver_inserted 在新场景易被判成 receiver_free（测试样例中 8/8 被误判）；laptop 在续训后 mAP50 从 0.759 降至 0.529。
 - 摄像头：本机 camera 0 可打开（640×480），新权重 640 输入约 36.6 FPS；当前镜头对着天花板，实物四类/五类实拍验证由用户自行完成（`python predict.py camera` 或工作台）。
+
+
+## 12 月 26 日插接专项复测
+
+Focus26 专项微调与逐帧复测完成，半插误报 485/1197，禁止部署。保留 full5 预览，正式工序未开启。新训练支持显式 batch 1/2/4/8。下一步采集同机同视角三种插接状态并按设备隔离。详见 reports/focus26/REPORT.md。

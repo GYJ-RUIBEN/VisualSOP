@@ -21,3 +21,4 @@ minimum_free_ram_pilot_mib: 3584
 minimum_free_vram_mib: 4608
 minimum_free_ram_mib: 5120
 minimum_disk_gib: 15
+minimum_running_vram_mib: 768

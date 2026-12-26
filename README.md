@@ -50,3 +50,9 @@
 7. 在 **历史追溯** 输入产品编号，例如 MOUSE-000001，查看原图、标注图、工序、定位采样、异常及复检，或导出当前查询 CSV。
 
 如果摄像头打不开，先连接外接摄像头并核对 Windows 设备，再确认其他软件是否占用设备。显存不足时先停止本轮并释放正在使用显存的任务，保持 batch=1。界面启动检查可运行 `python -B app.py --self-check`。详见 [现场验收](docs/现场验收.md) 和 [测试报告](reports/TEST_REPORT.md)。
+
+## 12 月 26 日插接专项实验
+
+在项目根目录用 CVENV 运行 `python -B train.py --mode focus --data configs/DataFocus.yaml --batch 8`。默认从相机配置中的五类 best.pt 微调，实验配置在 configs/Focus.yaml。batch 仅支持 1、2、4、8，资源紧张时逐级下调。训练和验证都限制批量，workers=0，关闭图片缓存，遇到保护停机先检查资源。勿把试验权重直接替换到工位。
+
+离线复核用 `python -B -m tools.verify_focus --weight runs/运行编号/fit/weights/best.pt --data runs/运行编号/data.yaml --output reports/focus26/新的目录名`。依赖 Focus26/Sources 中的序列清单、原视频和 reports/focus26/near.json。该工具不写入生产数据库。详见 reports/focus26/REPORT.md。

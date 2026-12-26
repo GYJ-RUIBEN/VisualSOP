@@ -33,3 +33,8 @@
 - 训练：full4（`runs/full4_20261226_022407`，四类重点，mouse 留空）→ full5（`runs/full5_20261226_083917`，五类全量续训 4 轮，imgsz 640、batch 8、workers 0、cache false）。`configs/Camera.yaml` 已切换到 full5 best，imgsz 640。
 - 测评：val mAP50 0.616（laptop 0.529 / mouse 0.924 / receiver_free 0.722 / usb_port 0.405 / receiver_inserted 0.499）；test mAP50 0.6185（laptop 0.578 / mouse 0.918 / receiver_free 1.000 / usb_port 0.339 / receiver_inserted 0.258）。usb_port 与 receiver_inserted 跨场景泛化偏弱，receiver_inserted 在新场景易被判为 receiver_free。
 - 待办：用户自行完成摄像头实物测评；后续可针对 usb_port、receiver_inserted 补多样本/继续训练。
+
+
+## 12 月 26 日插接专项复测
+
+Focus26 专项微调与逐帧复测完成，半插误报 485/1197，禁止部署。保留 full5 预览，正式工序未开启。新训练支持显式 batch 1/2/4/8。下一步采集同机同视角三种插接状态并按设备隔离。详见 reports/focus26/REPORT.md。
