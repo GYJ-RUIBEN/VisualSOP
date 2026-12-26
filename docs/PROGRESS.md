@@ -45,3 +45,32 @@
 先导预览运行 S00 标定和 S01 摆位检查。先清空蓝框，确保四边完整入镜，运行 pointer_test.py 并拍到四个品红标记。稳定后进入 S01，再放入鼠标并移开手，保持笔记本可见。预览不创建产品，S02 起显示未启用。停止摄像头后清空旧画面。
 
 屏幕标定增加局部亮度差检查，调整低亮度品红和绿色范围。S00 允许已明确离开蓝框的鼠标，触边仍阻止标定。覆盖同一屏幕的高重叠电脑框优先保留较紧者。
+
+## 鼠标（类别 1）数据集补齐
+
+组员的 Computer-Mouse.v14i.yolo26.zip 传输中断未送达，本轮改为公开数据重组：COCO 2017 mouse、Open Images Computer mouse、Kaggle choemarco/mouse-book、HF hhh134/YOLO-DeskDataset 鼠标子集（以上人工 GT），ImageNet-1k 鼠标类与 Wikimedia Commons 鼠标实拍（YOLO26m+s 自动标注 + 阈值/抽样目检），加项目已有自采图去重后，形成 data/processed/Mouse：5212 张原图 / 5212 个 YOLO 标注 / 5212 张带框预览，6094 个框（class_id=1），train 3633 / val 797 / test 782。SHA-256 去精确重复、dHash 近重复按组划分防泄漏，自动校验 0 错误；配置 configs/DataMouse.yaml，详见 docs/Mouse数据集.md。未纳入 LVIS（框噪声）、tokakimiku/AB498（渲染/商品图）、cubeai（老鼠）与 prithuanan（指针）。
+
+## 四类统一与五类补齐（2026-12-26）
+
+### 1. 四类数据统一入库 `data/processed/Unified`（nc=5，names 0-4 不变）
+- laptop：2000 张（1600/200/200），标签 class 0，原样并入。
+- usb_port：3000 张（2700/150/150），标签首列由 0 改为 3（class 3）后并入。
+- receiver_free：上传包 2148 张无任何 YOLO TXT（校验报告明确“缺少 2148 个”）。本轮用 SAM2.1-t 视频跟踪（逐段种子框 + 掩膜最大连通域紧致框 + 边界/面积/木色/清晰度 QC + 抽样放大目检）为其中 1534 张生成 class 2 标注（v1 1182、v2 352；源帧 720×1280）；按 100 帧连续时间块分组划分，同组不跨 split：train 889 / val 320 / test 325。
+- receiver_inserted：沿用 `data/processed/ReceiverInserted` 3852 张（train 2875 / val 493 / test 484，去掉 2 张视频重复帧），标签 class 4。
+- 统一目录 `images|labels/{train,val,test}` + `Sources/split.jsonl`（dataset_file/split/group/sha256，原图哈希唯一、同组不跨 split），`configs/DataUnified.yaml`；`tools/check.py` 的 `dataset_stats` 校验通过。此时仅 mouse 为空。
+
+### 2. 两个 mouse 数据集合并（class 1）
+- `data/processed/Mouse`（5212 张，标签已是 class 1，自带 split/group）：新增 4637 张；575 张与 Unified 中已有图（主要是 laptop 的 COCO 图）SHA-256 相同，将 mouse 框并入原图标签，不重复入库（其中 229 张原 split 不同，保留原图所在 split，避免同图跨集合）。
+- `F:\dataset\Computer-Mouse.v14i.yolo26.zip`（Roboflow，train 4036 / valid 1151 / test 560，5747 张，标签 class 0）：解压校验后 class 0→1；34 行越界框按图像边界裁剪归一化；原文件名最长 230 字符超 Windows 路径限制，重命名为 `mouse_rf_XXXXXX.jpg`；内部 1 张重复图跳过；按 `.rf.` 前的原始基名重新分组（原 Roboflow 有 244 个基名的增强图跨 split），按基名 md5 稳定分配 80/10/10，防止增强泄漏；新增 5746 张。
+- 合并后 Unified：**20769 张**，train 15852 / val 2481 / test 2436；各类图片数 train/val/test：laptop 1600/200/200、mouse 8261/1376/1321、receiver_free 889/320/325、usb_port 2700/150/150、receiver_inserted 2875/493/484；`image_shortfalls` 全部为空（五类均达 80/18/18 门槛），`split.jsonl` 分组与哈希校验通过。
+
+### 3. 训练与评估
+- 第一轮（四类重点、mouse 留空，nc=5）：YOLO26s 从 `weights/yolo26s.pt` 训练，imgsz 640、batch 8、workers 0、cache false、适度几何/HSV 增强；因本机内存波动训练进程多次中断，用自动续训循环从 last.pt 续跑至 12 轮，best=`runs/full4_20261226_022407/fit/weights/best.pt`。
+- 第二轮（五类全量）：从上一 best 续训 4 轮（imgsz 640、batch 8、workers 0、cache false、mosaic 0、lr 自动），best=`runs/full5_20261226_083917/fit/weights/best.pt`，已写入 `configs/Camera.yaml`（imgsz 640）。
+- 评估（`evaluate.py`，batch=1/workers=0）：
+  - full4（四类）val `reports/evaluate/20261226_034950_224175`：overall P 0.6554 / R 0.6093 / mAP50 0.6100 / mAP50-95 0.4535；laptop 0.759、receiver_free 0.738、usb_port 0.430、receiver_inserted 0.512。
+  - full4（四类）test `reports/evaluate/20261226_035146_057964`：overall P 0.7866 / R 0.5750 / mAP50 0.6295 / mAP50-95 0.4536；laptop 0.822、receiver_free 0.998、usb_port 0.385、receiver_inserted 0.313。
+  - full5（五类）test `reports/evaluate/20261226_091608_576652`：overall P 0.7191 / R 0.6574 / mAP50 0.6185 / mAP50-95 0.4560；laptop 0.578、mouse 0.918、receiver_free 1.000、usb_port 0.339、receiver_inserted 0.258。
+  - full5（五类）val（训练最终表）：overall P 0.649 / R 0.650 / mAP50 0.616 / mAP50-95 0.468；laptop 0.529、mouse 0.924、receiver_free 0.722、usb_port 0.405、receiver_inserted 0.499。
+- 已知问题：usb_port 与 receiver_inserted 跨场景泛化弱；receiver_inserted 在新场景易被判成 receiver_free（测试样例中 8/8 被误判）；laptop 在续训后 mAP50 从 0.759 降至 0.529。
+- 摄像头：本机 camera 0 可打开（640×480），新权重 640 输入约 36.6 FPS；当前镜头对着天花板，实物四类/五类实拍验证由用户自行完成（`python predict.py camera` 或工作台）。

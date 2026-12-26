@@ -81,3 +81,20 @@
 18 项自动化测试通过。用户截图画面区域缩放至 1280 × 720 后通过工作台线程和离屏窗口回放，蓝框与屏幕标记均未完整检出，S00 显示执行中并提示原因。停止后清除旧画面。模拟框测试排除了无电脑位置支持的衣物误框。回放未复现原始 0.33 分数，遮挡鼠标仍漏检。
 
 屏幕标定增加局部亮度差检查，调整低亮度品红和绿色范围。S00 允许已明确离开蓝框的鼠标，触边仍阻止标定。覆盖同一屏幕的高重叠电脑框优先保留较紧者。 20 项软件测试通过。第二张工位截图分别以 960、1280、1678、1920 像素宽和 JPEG 85 压缩副本做 8 组静态回放，均通过 S00 并定位绿色指针。1280 宽静态帧经实际 YOLO26s 重复推理进入 S01，左侧鼠标漏检。截图带上版叠加框。新一轮摄像头读取 5 秒内未返回帧，未完成现场验证。
+
+## 五类统一数据与训练验证（2026-12-26）
+
+- 数据校验：`tools.check.dataset_stats` 对 `data/processed/Unified` 校验通过（图片/标签一一对应、5 列归一化框、class 0..4、`Sources/split.jsonl` 原图哈希唯一且同组不跨 split）；`image_shortfalls` 返回 train/val/test 均为空。
+  - train 15852（laptop 1600 / mouse 8261 / receiver_free 889 / usb_port 2700 / receiver_inserted 2875 张含该类图）
+  - val 2481（200 / 1376 / 320 / 150 / 493）
+  - test 2436（200 / 1321 / 325 / 150 / 484）
+- 数据修正：usb_port 标签 0→3；receiver_free 2148 张无标签 → SAM2.1-t 补标 1534 张 class 2（v1 1182 / v2 352，边界/面积/木色/清晰度 QC + 抽样目检，100 帧时间块分组防泄漏）；Roboflow mouse 标签 0→1、34 行越界框裁剪、按基名重组防增强跨 split 泄漏、文件重命名规避 Windows 260 字符限制；Mouse 与 Unified 重复图 575 张合并标签不重复入库。
+- 训练：full4（`runs/full4_20261226_022407`，四类重点，mouse 留空，12 轮有效）→ full5（`runs/full5_20261226_083917`，五类全量续训 4 轮，imgsz 640、batch 8、workers 0、cache false）。训练进程受内存波动中断时由 last.pt 自动续训；最终 `BEST=runs/full5_20261226_083917/fit/weights/best.pt`。
+- 评估（`evaluate.py`，batch=1/workers=0）：
+  - full4 val `reports/evaluate/20261226_034950_224175`：mAP50 0.6100 / mAP50-95 0.4535；laptop 0.759、receiver_free 0.738、usb_port 0.430、receiver_inserted 0.512。
+  - full4 test `reports/evaluate/20261226_035146_057964`：mAP50 0.6295 / mAP50-95 0.4536；laptop 0.822、receiver_free 0.998、usb_port 0.385、receiver_inserted 0.313。
+  - full5 val（训练最终表）：mAP50 0.616 / mAP50-95 0.468；laptop 0.529、mouse 0.924、receiver_free 0.722、usb_port 0.405、receiver_inserted 0.499。
+  - full5 test `reports/evaluate/20261226_091608_576652`：P 0.7191 / R 0.6574 / mAP50 0.6185 / mAP50-95 0.4560；laptop 0.578、mouse 0.918、receiver_free 1.000、usb_port 0.339、receiver_inserted 0.258。
+- 定性检查：test 随机抽样预测中 receiver_free 8/8 命中、laptop 6/8、usb_port 3/8、receiver_inserted 0/8（新场景被标为 receiver_free）；详见 `C:\Users\gyj\AppData\Local\Temp\vsop_work\test_vis` 下四张对照图（中间产物）。
+- 摄像头：camera 0 可打开（640×480），新权重 640 输入 76 帧平均 27.3 ms（约 36.6 FPS）；镜头当前对着天花板，实物测评由用户完成。
+- 软件回归：`python -B -m unittest tests.test_core` 20 项全部通过；`predict.py image` 单图推理冒烟通过。

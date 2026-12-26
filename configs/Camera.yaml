@@ -2,13 +2,13 @@ index: 0
 width: 1920
 height: 1080
 fps: 30
-imgsz: 416
+imgsz: 640
 device: 0
 fp16: false
 confidence: 0.25
 iou: 0.7
-# 全部推理和评估共用这一份先导权重，仅供流程验证。
-weight: runs/pilot_20261225_174916_753877/fit/weights/best.pt
+# 全部推理和评估共用这一份五类权重；已并入 Mouse 与 Roboflow Computer-Mouse 两个 mouse 数据集（class 1），五类均有训练样本。
+weight: runs/full5_20261226_083917/fit/weights/best.pt
 workflow_enabled: false
 commissioning_mode: false
 roi_enabled: false

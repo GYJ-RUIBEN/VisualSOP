@@ -1,4 +1,4 @@
 title: YOLO26s 五类预览
-dataset: data/processed/Batch3
+dataset: data/processed/Unified
 summary: 笔记本、鼠标、游离接收器、USB 接口和已插接接收器
-limits: 8 轮先导训练仅验证流程，USB 状态需要人工复核。
+limits: 五类统一数据训练权重；usb_port 与 receiver_inserted 跨场景泛化较弱，需人工复核。
